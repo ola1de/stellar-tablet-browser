@@ -1,0 +1,702 @@
+name: Stellar Phase 1b - Stellar x86_64 APK emulator test
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: 'Build run ID that produced the stellar-x64 artifact'
+        required: true
+        type: string
+      chromium_tag:
+        description: 'Chromium tag used in the artifact name'
+        required: false
+        default: '160.0.8157.3'
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  PKG: com.olawande.stellar
+  UBLOCK_URL: https://chromewebstore.google.com/detail/ddkjiahejlhfcafbddmgiahcphecmpfh
+  DARKREADER_URL: https://chromewebstore.google.com/detail/eimadpbcbfnmbkopoojfekhnkhdbieeh
+  BITWARDEN_URL: https://chromewebstore.google.com/detail/nngceckbapebfimnlniiiahkandclblb
+  SESSIONBUDDY_URL: https://chromewebstore.google.com/detail/edacconmaakjimmfgnblocblbcdcpbko
+  GOFULLPAGE_URL: https://chromewebstore.google.com/detail/fdpohaocaechififmbbbbbknoalclacl
+  ZOTERO_URL: https://chromewebstore.google.com/detail/ekhagklcjbdpajgpjgmbionohlpdbjgc
+  ZOTERO_ID: ekhagklcjbdpajgpjgmbionohlpdbjgc
+
+jobs:
+  emulator-x64:
+    name: Emulator test - Stellar x86_64 API 35 tablet (native)
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - name: Download Stellar x64 APK artifact from build run
+        uses: actions/download-artifact@v4
+        with:
+          name: stellar-x64-${{ inputs.chromium_tag }}
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: apk
+
+      - name: Verify APK identity (badging asserts)
+        run: |
+          set -e
+          mkdir -p artifacts
+          ls -lh apk/
+          sha256sum apk/stellar-x64.apk | tee artifacts/apk-sha256.txt
+          echo "APK size bytes: $(stat -c%s apk/stellar-x64.apk)" | tee -a artifacts/apk-sha256.txt
+          AAPT2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1)
+          "$AAPT2" dump badging apk/stellar-x64.apk > artifacts/badging.txt 2>&1
+          head -30 artifacts/badging.txt
+          grep -q "package: name='com.olawande.stellar'" artifacts/badging.txt || { echo "::error::package is not com.olawande.stellar"; exit 1; }
+          grep -q "application-label:'Stellar'" artifacts/badging.txt || { echo "::error::app label is not Stellar"; exit 1; }
+          unzip -l apk/stellar-x64.apk | grep -E "lib/[^/]+/" | awk '{print $4}' | cut -d/ -f2 | sort | uniq -c | tee -a artifacts/badging.txt
+          unzip -l apk/stellar-x64.apk | grep -q "lib/x86_64/" || { echo "::error::no x86_64 native libs in APK"; exit 1; }
+          echo "Badging asserts passed: package, label, x86_64 libs"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Write test harness
+        run: |
+          cat > harness.py <<'PYEOF'
+          import re, subprocess, sys, time, xml.etree.ElementTree as ET
+
+          def sh(*args, timeout=120):
+              r = subprocess.run(list(args), capture_output=True, text=True, timeout=timeout)
+              return r.stdout or ""
+
+          def adb_shell(cmd, timeout=120):
+              return sh("adb", "shell", cmd, timeout=timeout)
+
+          def dump_nodes():
+              adb_shell("uiautomator dump /sdcard/window_dump.xml", timeout=180)
+              sh("adb", "pull", "/sdcard/window_dump.xml", "artifacts/_dump.xml", timeout=120)
+              try:
+                  tree = ET.parse("artifacts/_dump.xml")
+              except Exception as e:
+                  print("dump parse failed:", e)
+                  return []
+              return [n.attrib for n in tree.iter("node")]
+
+          def center(bounds):
+              m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", bounds or "")
+              if not m:
+                  return None
+              x1, y1, x2, y2 = map(int, m.groups())
+              return ((x1 + x2) // 2, (y1 + y2) // 2)
+
+          def find(pattern, nodes=None):
+              if nodes is None:
+                  nodes = dump_nodes()
+              pats = [p.strip().lower() for p in pattern.split("|") if p.strip()]
+              for n in nodes:
+                  hay = ((n.get("text") or "") + " " + (n.get("content-desc") or "") + " " + (n.get("resource-id") or "")).lower()
+                  for p in pats:
+                      if p in hay:
+                          c = center(n.get("bounds"))
+                          if c:
+                              return c, n
+              return None, None
+
+          def wait_text(pattern, timeout_s):
+              end = time.time() + timeout_s
+              while time.time() < end:
+                  c, n = find(pattern)
+                  if c:
+                      print(f"found '{pattern}' at {c} text={n.get('text')!r} desc={n.get('content-desc')!r}")
+                      return True
+                  time.sleep(5)
+              print(f"TIMEOUT waiting for '{pattern}' after {timeout_s}s")
+              return False
+
+          def tap_text(pattern, timeout_s):
+              end = time.time() + timeout_s
+              while time.time() < end:
+                  c, n = find(pattern)
+                  if c:
+                      print(f"tapping '{pattern}' at {c} text={n.get('text')!r} desc={n.get('content-desc')!r}")
+                      adb_shell(f"input tap {c[0]} {c[1]}")
+                      return True
+                  time.sleep(5)
+              print(f"TIMEOUT tap '{pattern}' after {timeout_s}s")
+              return False
+
+          def screenshot(path):
+              adb_shell("screencap -p /sdcard/_shot.png", timeout=180)
+              sh("adb", "pull", "/sdcard/_shot.png", path, timeout=120)
+              print("screenshot ->", path)
+
+          def dump_save(path):
+              adb_shell("uiautomator dump /sdcard/window_dump.xml", timeout=180)
+              sh("adb", "pull", "/sdcard/window_dump.xml", path, timeout=120)
+              print("dump ->", path)
+
+          def pidof(pkg):
+              return adb_shell(f"pidof {pkg}").strip()
+
+          def wait_pkg(pkg, timeout_s):
+              end = time.time() + timeout_s
+              while time.time() < end:
+                  pid = pidof(pkg)
+                  if pid:
+                      print(f"pidof {pkg} = {pid}")
+                      return True
+                  time.sleep(4)
+              print(f"TIMEOUT pidof {pkg}")
+              return False
+
+          def stable_pkg(pkg, settle_s):
+              # Alive now AND still alive after settle_s (catches crash-on-launch).
+              pid1 = pidof(pkg)
+              if not pid1:
+                  print(f"stable check: {pkg} not running")
+                  return False
+              time.sleep(settle_s)
+              pid2 = pidof(pkg)
+              print(f"stable check: pid before={pid1} after={pid2 or 'DEAD'}")
+              return bool(pid2)
+
+          def fre_loop(rounds):
+              buttons = ["Use without an account", "Don't allow", "No thanks", "Skip", "Accept and continue", "Accept", "Agree", "Continue", "Got it", "Not now", "Dismiss", "Block", "OK"]
+              for i in range(rounds):
+                  nodes = dump_nodes()
+                  texts = sorted({(n.get("text") or "").strip() for n in nodes if (n.get("text") or "").strip()})
+                  print(f"FRE round {i}: visible texts sample: {texts[:25]}")
+                  tapped = False
+                  for b in buttons:
+                      c, n = find(b, nodes)
+                      if c:
+                          print(f"FRE tapping '{b}' at {c}")
+                          adb_shell(f"input tap {c[0]} {c[1]}")
+                          tapped = True
+                          break
+                  if not tapped:
+                      print("FRE: no known button found, stopping loop")
+                      return
+                  time.sleep(8)
+
+          def omnibox(text):
+              c, n = find("url_bar|Search or type|Search the web|omnibox")
+              if not c:
+                  print("omnibox not found")
+                  return False
+              print(f"omnibox tap at {c}")
+              adb_shell(f"input tap {c[0]} {c[1]}")
+              time.sleep(3)
+              adb_shell(f"input text '{text}'")
+              time.sleep(2)
+              adb_shell("input keyevent 66")
+              return True
+
+          def main():
+              cmd = sys.argv[1]
+              if cmd == "screenshot":
+                  screenshot(sys.argv[2])
+              elif cmd == "dump-save":
+                  dump_save(sys.argv[2])
+              elif cmd == "wait-text":
+                  sys.exit(0 if wait_text(sys.argv[2], int(sys.argv[3])) else 1)
+              elif cmd == "tap-text":
+                  sys.exit(0 if tap_text(sys.argv[2], int(sys.argv[3])) else 1)
+              elif cmd == "has-text":
+                  c, n = find(sys.argv[2])
+                  sys.exit(0 if c else 1)
+              elif cmd == "wait-pkg":
+                  sys.exit(0 if wait_pkg(sys.argv[2], int(sys.argv[3])) else 1)
+              elif cmd == "stable-pkg":
+                  sys.exit(0 if stable_pkg(sys.argv[2], int(sys.argv[3])) else 1)
+              elif cmd == "fre-loop":
+                  fre_loop(int(sys.argv[2]))
+              elif cmd == "omnibox":
+                  sys.exit(0 if omnibox(sys.argv[2]) else 1)
+              elif cmd == "list-texts":
+                  for n in dump_nodes():
+                      t = (n.get("text") or "").strip()
+                      d = (n.get("content-desc") or "").strip()
+                      if t or d:
+                          print(f"text={t!r} desc={d!r} bounds={n.get('bounds')} clickable={n.get('clickable')}")
+              else:
+                  print("unknown", cmd)
+                  sys.exit(2)
+
+          if __name__ == "__main__":
+              main()
+          PYEOF
+          python3 -m py_compile harness.py && echo "harness.py OK"
+
+      - name: Write emulator test script
+        run: |
+          cat > run_tests.sh <<'SHEOF'
+          #!/usr/bin/env bash
+          set +e
+          mkdir -p artifacts
+          V=artifacts/verdicts.txt
+          : > "$V"
+          log(){ echo "$1" | tee -a "$V"; }
+          shot(){ python3 harness.py screenshot "artifacts/$1"; }
+          dump(){ python3 harness.py dump-save "artifacts/$1"; }
+          alive(){ [ -n "$(adb shell pidof "$PKG" | tr -d '\r')" ]; }
+
+          log "run_start_utc: $(date -u +%FT%TZ)"
+          adb wait-for-device
+          log "device_model: $(adb shell getprop ro.product.model | tr -d '\r')"
+          log "api_level: $(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+          log "cpu_abi: $(adb shell getprop ro.product.cpu.abi | tr -d '\r')"
+          log "wm_size: $(adb shell wm size | tr -d '\r')"
+          log "wm_density: $(adb shell wm density | tr -d '\r')"
+
+          log "apk_sha256_in_ci: $(sha256sum apk/stellar-x64.apk | cut -d' ' -f1)"
+          log "apk_size_bytes: $(stat -c%s apk/stellar-x64.apk)"
+
+          echo "=== INSTALL ==="
+          INSTALL_OUT=$(adb install -r apk/stellar-x64.apk 2>&1)
+          echo "$INSTALL_OUT" | tee artifacts/install-output.txt
+          if echo "$INSTALL_OUT" | grep -qi "Success"; then
+            log "install: SUCCESS"
+          else
+            log "install: FAILED"
+            log "install_output: $INSTALL_OUT"
+            shot 00-install-failed-home.png
+            adb logcat -d > artifacts/logcat.txt 2>&1
+            log "verdict_overall: INSTALL_FAILED"
+            cat "$V"
+            exit 1
+          fi
+          adb shell dumpsys package "$PKG" > artifacts/package-dumpsys.txt 2>&1
+          log "installed_version: $(adb shell dumpsys package $PKG | grep -m1 versionName | tr -d '\r')"
+
+          launch_browser(){
+            COMP=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$PKG" | tail -1 | tr -d '\r')
+            log "launcher_component: $COMP"
+            adb shell am start -n "$COMP"
+          }
+          open_url(){
+            echo "open_url: $1"
+            adb shell am start -a android.intent.action.VIEW -d "'$1'" "$PKG"
+          }
+          crash_abort(){
+            log "browser_crash_abort: $1"
+            shot 99-crash-state.png
+            adb logcat -d > artifacts/logcat.txt 2>&1
+            log "logcat_fatal_signal_count: $(grep -cE 'Fatal signal|SIGSEGV|SIGABRT' artifacts/logcat.txt || true)"
+            log "logcat_fatal_exception_count: $(grep -c 'FATAL EXCEPTION' artifacts/logcat.txt || true)"
+            log "logcat_process_died_count: $(grep -cE "Process $PKG .* has died" artifacts/logcat.txt || true)"
+            grep -E "Fatal signal|SIGSEGV|SIGABRT|FATAL EXCEPTION|tombstone|has died" artifacts/logcat.txt | head -60 > artifacts/crash-grep.txt
+            log "ublock_origin_lite: Not-tested (browser process crashed)"
+            log "dark_reader: Not-tested (browser process crashed)"
+            log "bitwarden: Not-tested (browser process crashed)"
+            log "session_buddy: Not-tested (browser process crashed)"
+            log "gofullpage: Not-tested (browser process crashed)"
+            log "zotero_connector: Not-tested (browser process crashed)"
+            log "verdict_overall: BROWSER_CRASHED"
+            log "run_end_utc: $(date -u +%FT%TZ)"
+            cat "$V"
+            exit 1
+          }
+          ensure_alive(){
+            if alive; then return 0; fi
+            echo "process dead at stage: $1; one relaunch attempt"
+            launch_browser
+            python3 harness.py wait-pkg "$PKG" 60
+            sleep 10
+            if python3 harness.py stable-pkg "$PKG" 15; then
+              log "relaunch_recovered_at: $1"
+              return 0
+            fi
+            crash_abort "process died and did not recover at stage: $1"
+          }
+
+          echo "=== FIRST LAUNCH (fail-fast stability gate) ==="
+          launch_browser
+          python3 harness.py wait-pkg "$PKG" 120 || crash_abort "pidof never succeeded within 120s of first launch"
+          sleep 10
+          shot 01-first-launch.png
+          dump 01-first-launch.xml
+          python3 harness.py list-texts > artifacts/01-texts.txt 2>&1; head -60 artifacts/01-texts.txt
+          if ! python3 harness.py stable-pkg "$PKG" 20; then
+            echo "process unstable after first launch; one relaunch attempt"
+            launch_browser
+            python3 harness.py wait-pkg "$PKG" 60 || crash_abort "pidof failed on relaunch after unstable first launch"
+            python3 harness.py stable-pkg "$PKG" 20 || crash_abort "process crashed on both launch attempts"
+            log "first_launch: recovered_on_relaunch"
+          else
+            log "first_launch: process_stable"
+          fi
+
+          echo "=== FRE / FIRST RUN ==="
+          python3 harness.py fre-loop 8
+          sleep 10
+          ensure_alive "after FRE"
+          shot 02-after-fre.png
+          dump 02-after-fre.xml
+          python3 harness.py list-texts > artifacts/02-texts.txt 2>&1; head -60 artifacts/02-texts.txt
+          if python3 harness.py has-text "Tablet Extension Market|ola1de.github.io"; then
+            log "homepage_after_fre: market_page_visible"
+          else
+            log "homepage_after_fre: market_page_not_detected_in_dump (check screenshot)"
+          fi
+
+          echo "=== NTP ==="
+          open_url "about:blank"
+          sleep 8
+          ensure_alive "NTP"
+          shot 03-ntp.png
+          dump 03-ntp.xml
+          python3 harness.py list-texts > artifacts/03-texts.txt 2>&1; head -60 artifacts/03-texts.txt
+          if python3 harness.py has-text "Search or type|Search the web|url_bar"; then
+            log "ntp_or_toolbar: toolbar_found"
+          else
+            log "ntp_or_toolbar: toolbar_NOT_found_in_dump"
+          fi
+
+          echo "=== THREE TABS ==="
+          open_url "https://example.com"
+          sleep 10
+          open_url "https://example.org"
+          sleep 10
+          python3 harness.py tap-text "New tab" 30 || echo "new-tab button not found by desc; VIEW intents may have opened tabs"
+          sleep 8
+          ensure_alive "three tabs"
+          shot 04-three-tabs.png
+          dump 04-three-tabs.xml
+          python3 harness.py list-texts > artifacts/04-texts.txt 2>&1; head -80 artifacts/04-texts.txt
+
+          echo "=== USER AGENT (tablet desktop-UA check) ==="
+          open_url "https://httpbin.org/user-agent"
+          if python3 harness.py wait-text "Mozilla" 120; then
+            dump 05-user-agent.xml
+            UA_LINE=$(grep -o 'Mozilla[^<]*' artifacts/05-user-agent.xml | head -1)
+            log "user_agent_string: $UA_LINE"
+            if echo "$UA_LINE" | grep -qi "Mobile"; then
+              log "user_agent_form: MOBILE_ua_detected"
+            else
+              log "user_agent_form: DESKTOP_ua (no Mobile token)"
+            fi
+          else
+            log "user_agent_string: NOT_CAPTURED (page did not load or no Mozilla text)"
+          fi
+          shot 05-user-agent.png
+
+          echo "=== EXTENSIONS PAGE ==="
+          open_url "chrome://extensions"
+          if python3 harness.py wait-text "Extensions" 120; then
+            log "extensions_page: REACHED_via_intent"
+          else
+            log "extensions_page: intent_did_not_reach_trying_omnibox"
+            python3 harness.py omnibox "chrome://extensions"
+            if python3 harness.py wait-text "Extensions" 120; then
+              log "extensions_page: REACHED_via_omnibox"
+            else
+              log "extensions_page: NOT_REACHED"
+            fi
+          fi
+          ensure_alive "extensions page"
+          sleep 5
+          shot 06-extensions.png
+          dump 06-extensions.xml
+          python3 harness.py list-texts > artifacts/06-texts.txt 2>&1; head -80 artifacts/06-texts.txt
+
+          install_extension(){
+            # Sets global STAGE_RESULT. Must NOT be called in a subshell:
+            # crash_abort's exit has to terminate the whole script.
+            NAME="$1"; URL="$2"; NUM="$3"
+            STAGE="not_started"
+            open_url "$URL"
+            if python3 harness.py wait-text "Add to Chrome|$NAME" 180; then
+              STAGE="webstore_page_loaded"
+            else
+              STAGE="webstore_page_not_confirmed"
+            fi
+            ensure_alive "webstore $NAME"
+            sleep 5
+            shot "${NUM}-webstore.png"
+            dump "${NUM}-webstore.xml"
+            python3 harness.py list-texts > "artifacts/${NUM}-texts.txt" 2>&1; head -80 "artifacts/${NUM}-texts.txt"
+            if python3 harness.py tap-text "Add to Chrome" 90; then
+              STAGE="add_to_chrome_tapped"
+              sleep 15
+              shot "${NUM}b-confirm.png"
+              dump "${NUM}b-confirm.xml"
+              if python3 harness.py tap-text "Add extension" 90; then
+                STAGE="add_extension_confirmed"
+                sleep 30
+                shot "${NUM}c-after-add.png"
+                dump "${NUM}c-after-add.xml"
+              else
+                STAGE="confirm_dialog_not_found_or_not_tapped"
+                shot "${NUM}c-after-add.png"
+                dump "${NUM}c-after-add.xml"
+              fi
+            else
+              STAGE="add_to_chrome_button_not_found"
+            fi
+            STAGE_RESULT="$STAGE"
+          }
+
+          popup_attempt(){
+            # $1 display name token, $2 screenshot number, $3 verdict key
+            open_url "https://example.com"
+            sleep 10
+            ensure_alive "popup $3"
+            if python3 harness.py tap-text "$1" 60; then
+              sleep 8
+              shot "$2-popup.png"
+              dump "$2-popup.xml"
+              python3 harness.py list-texts > "artifacts/$2-popup-texts.txt" 2>&1; head -50 "artifacts/$2-popup-texts.txt"
+              log "$3_popup: action_tapped_see_screenshot_$2"
+              POPUP_OK=1
+              adb shell input keyevent 4
+              sleep 3
+            else
+              shot "$2-popup.png"
+              log "$3_popup: action_button_not_found_by_desc (see screenshot $2)"
+              POPUP_OK=0
+            fi
+          }
+
+          test_extension(){
+            # $1 name, $2 url, $3 webstore shot num, $4 verify text, $5 popup token, $6 verdict key
+            echo "=== EXTENSION: $1 ==="
+            install_extension "$1" "$2" "$3"
+            STAGE="$STAGE_RESULT"
+            open_url "chrome://extensions"
+            sleep 10
+            EXTNUM=$(printf "%02d" $((10#$3 + 1)))
+            if python3 harness.py wait-text "$4" 120; then
+              log "$6: INSTALLED_LISTED_ON_EXTENSIONS_PAGE (stage=$STAGE)"
+              INSTALLED=1
+            else
+              log "$6: NOT_LISTED_ON_EXTENSIONS_PAGE (stage=$STAGE)"
+              INSTALLED=0
+            fi
+            shot "${EXTNUM}-extensions-after.png"
+            dump "${EXTNUM}-extensions-after.xml"
+            if [ "$INSTALLED" = "1" ]; then
+              POPNUM=$(printf "%02d" $((10#$3 + 2)))
+              popup_attempt "$5" "$POPNUM" "$6"
+            fi
+          }
+
+          test_extension "uBlock Origin Lite" "$UBLOCK_URL" "07" "uBlock" "uBlock" "ublock_origin_lite"
+          test_extension "Dark Reader" "$DARKREADER_URL" "10" "Dark Reader" "Dark Reader" "dark_reader"
+
+          echo "=== EXTENSION: Bitwarden (test account only) ==="
+          install_extension "Bitwarden" "$BITWARDEN_URL" "13"
+          BW_STAGE="$STAGE_RESULT"
+          open_url "chrome://extensions"
+          sleep 10
+          if python3 harness.py wait-text "Bitwarden" 120; then
+            log "bitwarden: INSTALLED_LISTED_ON_EXTENSIONS_PAGE (stage=$BW_STAGE)"
+            BW_INSTALLED=1
+          else
+            log "bitwarden: NOT_LISTED_ON_EXTENSIONS_PAGE (stage=$BW_STAGE)"
+            BW_INSTALLED=0
+          fi
+          shot 14-extensions-after-bitwarden.png
+          dump 14-extensions-after-bitwarden.xml
+          if [ "$BW_INSTALLED" = "1" ]; then
+            popup_attempt "Bitwarden" "15" "bitwarden"
+            BW_ACCOUNT_STAGE="popup_only"
+            if [ "$POPUP_OK" = "1" ]; then
+              open_url "https://example.com"
+              sleep 8
+              python3 harness.py tap-text "Bitwarden" 60
+              sleep 8
+              shot 16-bitwarden-login.png
+              dump 16-bitwarden-login.xml
+              if python3 harness.py tap-text "Create account" 45; then
+                BW_ACCOUNT_STAGE="create_account_tapped"
+                sleep 15
+                shot 16b-bitwarden-signup.png
+                dump 16b-bitwarden-signup.xml
+                python3 harness.py list-texts > artifacts/16b-texts.txt 2>&1; head -60 artifacts/16b-texts.txt
+                if python3 harness.py tap-text "Email" 30; then
+                  adb shell "input text 'stellar.test.2026@example.com'"
+                  sleep 3
+                  shot 16c-bitwarden-email.png
+                  BW_ACCOUNT_STAGE="test_email_entered"
+                  if python3 harness.py tap-text "Continue" 30; then
+                    sleep 15
+                    shot 16d-bitwarden-after-continue.png
+                    dump 16d-bitwarden-after-continue.xml
+                    BW_ACCOUNT_STAGE="continued_past_email_see_screenshot_16d"
+                  fi
+                fi
+              else
+                BW_ACCOUNT_STAGE="create_account_button_not_found"
+              fi
+              adb shell input keyevent 4
+            fi
+            log "bitwarden_test_account: $BW_ACCOUNT_STAGE (test email only; no real account)"
+          fi
+
+          echo "=== EXTENSION: Session Buddy ==="
+          install_extension "Session Buddy" "$SESSIONBUDDY_URL" "17"
+          SB_STAGE="$STAGE_RESULT"
+          open_url "chrome://extensions"
+          sleep 10
+          if python3 harness.py wait-text "Session Buddy" 120; then
+            log "session_buddy: INSTALLED_LISTED_ON_EXTENSIONS_PAGE (stage=$SB_STAGE)"
+            SB_INSTALLED=1
+          else
+            log "session_buddy: NOT_LISTED_ON_EXTENSIONS_PAGE (stage=$SB_STAGE)"
+            SB_INSTALLED=0
+          fi
+          shot 18-extensions-after-sessionbuddy.png
+          dump 18-extensions-after-sessionbuddy.xml
+          if [ "$SB_INSTALLED" = "1" ]; then
+            popup_attempt "Session Buddy" "19" "session_buddy"
+            if [ "$POPUP_OK" = "1" ]; then
+              open_url "https://example.com"
+              sleep 8
+              python3 harness.py tap-text "Session Buddy" 60
+              sleep 8
+              if python3 harness.py tap-text "Save" 30; then
+                sleep 8
+                shot 19b-sessionbuddy-saved.png
+                log "session_buddy_save: save_tapped_see_screenshot_19b"
+              else
+                shot 19b-sessionbuddy-saved.png
+                log "session_buddy_save: save_button_not_found_see_screenshot_19b"
+              fi
+              adb shell input keyevent 4
+            fi
+          fi
+
+          echo "=== EXTENSION: GoFullPage ==="
+          install_extension "GoFullPage" "$GOFULLPAGE_URL" "20"
+          GF_STAGE="$STAGE_RESULT"
+          open_url "chrome://extensions"
+          sleep 10
+          if python3 harness.py wait-text "GoFullPage" 120; then
+            log "gofullpage: INSTALLED_LISTED_ON_EXTENSIONS_PAGE (stage=$GF_STAGE)"
+            GF_INSTALLED=1
+          else
+            log "gofullpage: NOT_LISTED_ON_EXTENSIONS_PAGE (stage=$GF_STAGE)"
+            GF_INSTALLED=0
+          fi
+          shot 21-extensions-after-gofullpage.png
+          dump 21-extensions-after-gofullpage.xml
+          if [ "$GF_INSTALLED" = "1" ]; then
+            open_url "https://example.com"
+            sleep 10
+            if python3 harness.py tap-text "GoFullPage" 60; then
+              sleep 25
+              ensure_alive "gofullpage capture"
+              shot 22-gofullpage-capture.png
+              dump 22-gofullpage-capture.xml
+              log "gofullpage_capture: action_tapped_see_screenshot_22"
+            else
+              shot 22-gofullpage-capture.png
+              log "gofullpage_capture: action_button_not_found_by_desc (see screenshot 22)"
+            fi
+          fi
+
+          echo "=== EXTENSION: Zotero Connector (online route only) ==="
+          install_extension "Zotero Connector" "$ZOTERO_URL" "23"
+          Z_STAGE="$STAGE_RESULT"
+          open_url "chrome://extensions"
+          sleep 10
+          if python3 harness.py wait-text "Zotero" 120; then
+            log "zotero_connector: INSTALLED_LISTED_ON_EXTENSIONS_PAGE (stage=$Z_STAGE)"
+            Z_INSTALLED=1
+          else
+            log "zotero_connector: NOT_LISTED_ON_EXTENSIONS_PAGE (stage=$Z_STAGE)"
+            Z_INSTALLED=0
+          fi
+          shot 24-extensions-after-zotero.png
+          dump 24-extensions-after-zotero.xml
+          if [ "$Z_INSTALLED" = "1" ]; then
+            popup_attempt "Zotero" "25" "zotero_connector"
+            open_url "chrome://extensions/?id=$ZOTERO_ID"
+            sleep 10
+            shot 26-zotero-details.png
+            dump 26-zotero-details.xml
+            python3 harness.py list-texts > artifacts/26-texts.txt 2>&1; head -60 artifacts/26-texts.txt
+            if python3 harness.py tap-text "Extension options" 45; then
+              sleep 12
+              shot 26b-zotero-options.png
+              dump 26b-zotero-options.xml
+              log "zotero_options: opened_see_screenshot_26b"
+            else
+              log "zotero_options: options_button_not_found_see_screenshot_26"
+            fi
+            log "zotero_online_limit: desktop helper/native connection cannot work on Android; online save needs a zotero.org account (not created in this run unless popup evidence shows otherwise)"
+          fi
+
+          echo "=== SMALL WINDOW 1366x768 ==="
+          adb shell wm size 1366x768
+          adb shell wm density 160
+          adb shell am force-stop "$PKG"
+          sleep 5
+          launch_browser
+          python3 harness.py wait-pkg "$PKG" 90 || crash_abort "pidof failed at 1366x768 relaunch"
+          sleep 15
+          shot 27-smallwindow-ntp.png
+          dump 27-smallwindow-ntp.xml
+          open_url "chrome://extensions"
+          sleep 10
+          shot 28-smallwindow-extensions.png
+          dump 28-smallwindow-extensions.xml
+          adb shell wm size reset
+          adb shell wm density reset
+          log "small_window_1366x768: captured"
+
+          echo "=== LOGCAT CRASH CHECK ==="
+          adb logcat -d > artifacts/logcat.txt 2>&1
+          log "logcat_fatal_signal_count: $(grep -cE 'Fatal signal|SIGSEGV|SIGABRT' artifacts/logcat.txt || true)"
+          log "logcat_fatal_exception_count: $(grep -c 'FATAL EXCEPTION' artifacts/logcat.txt || true)"
+          log "logcat_anr_pkg_count: $(grep -c "ANR in $PKG" artifacts/logcat.txt || true)"
+          log "logcat_process_died_count: $(grep -cE "Process $PKG .* has died" artifacts/logcat.txt || true)"
+          log "logcat_tombstone_count: $(grep -ci 'tombstone' artifacts/logcat.txt || true)"
+          grep -E "Fatal signal|SIGSEGV|SIGABRT|FATAL EXCEPTION|ANR in|tombstone|has died" artifacts/logcat.txt | head -60 > artifacts/crash-grep.txt || true
+          PID=$(adb shell pidof "$PKG" | tr -d '\r')
+          if [ -n "$PID" ]; then log "browser_process_alive_at_end: yes pid=$PID"; else log "browser_process_alive_at_end: NO"; fi
+          log "verdict_overall: COMPLETED"
+          log "run_end_utc: $(date -u +%FT%TZ)"
+          echo "===== VERDICTS ====="
+          cat "$V"
+          ls -lh artifacts/
+          SHEOF
+          bash -n run_tests.sh && echo "run_tests.sh syntax OK"
+
+      - name: Run emulator test (x86_64 native, API 35, tablet)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_tablet
+          cores: 4
+          ram-size: 4096M
+          heap-size: 1024M
+          emulator-boot-timeout: 600
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none -no-snapshot
+          script: bash run_tests.sh
+
+      - name: Print verdicts
+        if: always()
+        run: |
+          echo "===== verdicts.txt ====="
+          cat artifacts/verdicts.txt 2>/dev/null || echo "no verdicts.txt"
+          echo "===== crash grep ====="
+          cat artifacts/crash-grep.txt 2>/dev/null || echo "no crash-grep.txt"
+          echo "===== artifacts ====="
+          ls -lh artifacts/ 2>/dev/null || echo "no artifacts dir"
+
+      - name: Upload Phase 1b emulator artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase1b-emulator-x64
+          path: artifacts/
+          if-no-files-found: warn
