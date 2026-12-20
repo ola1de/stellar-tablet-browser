@@ -1,0 +1,40 @@
+# Stellar GN args — x86_64 emulator-test variant.
+# Identical to .build/stellar/args.gn except target_cpu and version
+# suffix. The x64 APK is our emulator-test vehicle (Phase 1a proved
+# arm64 Chromium cannot reach a visible window on GitHub-hosted
+# runners); the arm64 APK remains the release artifact.
+target_os = "android"
+target_cpu = "x64"
+is_debug = false
+is_java_debug = false
+is_component_build = false
+is_official_build = false
+is_chrome_branded = false
+is_clang = true
+
+symbol_level = 0
+blink_symbol_level = 0
+v8_symbol_level = 0
+
+android_channel = "dev"
+chrome_public_manifest_package = "com.olawande.stellar"
+android_default_version_code = "815700006"
+android_default_version_name = "160.0.8157.3-stellar-x64"
+
+ffmpeg_branding = "Chrome"
+proprietary_codecs = true
+enable_widevine = true
+
+v8_use_external_startup_data = true
+is_desktop_android = true
+enable_desktop_android_extensions = true
+enable_pdf = false
+enable_plugins = false
+
+disable_android_lint = true
+treat_warnings_as_errors = false
+
+# GitHub-hosted build: sccache persists across runs via actions/cache.
+# (ccache marked 86% of Chromium 160 target compiles uncacheable in
+# run 50661157404; sccache handles Chromium compile lines better.)
+cc_wrapper = "sccache"
