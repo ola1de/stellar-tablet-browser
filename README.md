@@ -1,4 +1,23 @@
 <p align="center">
+  <img src=".build/stellar/icons/icon-192.png" alt="Stellar icon" title="Stellar" width="160" height="160" />
+</p>
+
+<h1 align="center">Stellar Tablet Desktop Browser</h1>
+
+<p align="center">
+  <b>Stellar</b> is a tablet-first, desktop-class Chromium browser for Android: visible tab strip, bookmarks bar, extensions toolbar, <code>chrome://extensions</code>, Chrome Web Store installs, and DevTools as a tab.
+</p>
+
+- **Package:** `com.olawande.stellar`
+- **Engine:** Chromium `160.0.8157.3` with Kiwi Next desktop-Android patches (`is_desktop_android=true`, Manifest V3 desktop extensions)
+- **Tablet Extension Market:** https://ola1de.github.io/stellar-tablet-browser/
+- **Security difference from the Kiwi Next base:** the always-on loopback CDP TCP server (`127.0.0.1:9222`) and the `kiwi_mcp_bridge` are **removed** in Stellar; tab-native DevTools and `chrome://inspect` are kept.
+
+Stellar is built on [Chromium](https://www.chromium.org/) and [Kiwi Next](https://github.com/djsusmith/kiwi-next) (BSD-3-Clause). The upstream Kiwi Next README follows below for reference; where it describes the loopback CDP/MCP features, Stellar intentionally does not ship them.
+
+---
+
+<p align="center">
   <img src="docs/kiwi-app-icon.png" alt="Kiwi Next App Logo" title="Kiwi Next" width="160" height="160" />
 </p>
 
