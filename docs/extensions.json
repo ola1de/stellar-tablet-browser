@@ -1,1 +1,165 @@
-{"extensions":[{"category":"Privacy & Security","extension_id":"ddkjiahejlhfcafbddmgiahcphecmpfh","name":"uBlock Origin Lite","notes":"MV3 successor to uBlock Origin. Declarative rules; fewer cosmetic and custom-filter options than the MV2 original.","publisher":"Raymond Hill (gorhill)","purpose":"Efficient MV3 content blocker for ads, trackers and miners.","store_url":"https://chromewebstore.google.com/detail/ublock-origin-lite/ddkjiahejlhfcafbddmgiahcphecmpfh","tested_at":"Tablet 2560×1600 · DeX window 1366×768","verdict":"testing"},{"category":"Appearance","extension_id":"eimadpbcbfnmbkopoojfekhnkhdbieeh","name":"Dark Reader","notes":"The original Dark Reader. Check per-site rendering and popup layout at tablet widths.","publisher":"Dark Reader Ltd","purpose":"Generates a dark theme for websites, with brightness and contrast controls.","store_url":"https://chromewebstore.google.com/detail/dark-reader/eimadpbcbfnmbkopoojfekhnkhdbieeh","tested_at":"Tablet 2560×1600 · DeX window 1366×768","verdict":"testing"},{"category":"Privacy & Security","extension_id":"nngceckbapebfimnlniiiahkandclblb","name":"Bitwarden Password Manager","notes":"Core vault and autofill do not need a desktop app. Biometric unlock via native messaging will not work on Android.","publisher":"Bitwarden Inc.","purpose":"Password manager and passkey vault with autofill.","store_url":"https://chromewebstore.google.com/detail/bitwarden-password-manage/nngceckbapebfimnlniiiahkandclblb","tested_at":"Tablet 2560×1600 · DeX window 1366×768","verdict":"testing"},{"category":"Developer Tools","extension_id":"dhdgffkkebhmkfjojejmpbldmpobfkfo","name":"Tampermonkey","notes":"Userscript editor and dashboard are desktop-sized surfaces; test editing, import and per-script controls on tablet.","publisher":"Jan Biniok","purpose":"Runs userscripts that change how websites look and behave.","store_url":"https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo","tested_at":"Tablet 2560×1600 · DeX window 1366×768","verdict":"testing"},{"category":"Video","extension_id":"mnjggcdmjocbbbhaepdhchncahnbgone","name":"SponsorBlock for YouTube — Skip Sponsorships","notes":"Crowdsourced segments. Test on youtube.com in TabDesk, not in the YouTube app.","publisher":"Ajay Ramachandran","purpose":"Skips sponsor segments, intros and other marked parts of YouTube videos.","store_url":"https://chromewebstore.google.com/detail/sponsorblock-for-youtube/mnjggcdmjocbbbhaepdhchncahnbgone","tested_at":"Tablet 2560×1600 · DeX window 1366×768","verdict":"testing"},{"category":"Shopping","extension_id":"neebplgakaahbhdphmkckjjcegoiijjo","name":"Keepa — Amazon Price Tracker","notes":"Charts are injected into Amazon product pages; test chart width and touch targets on tablet and in a DeX window.","publisher":"Keepa GmbH","purpose":"Adds Amazon price-history charts and price-drop alerts.","store_url":"https://chromewebstore.google.com/detail/keepa-amazon-price-tracke/neebplgakaahbhdphmkckjjcegoiijjo","tested_at":"Tablet 2560×1600 · DeX window 1366×768","verdict":"testing"},{"category":"Video","extension_id":"gebbhagfogifgggkldgodflihgfeippi","name":"Return YouTube Dislike","notes":"Counts are estimates from archived data and extension-user votes. Test on youtube.com in TabDesk.","publisher":"returnyoutubedislike.com (Anarios)","purpose":"Restores an estimated dislike count on YouTube videos.","store_url":"https://chromewebstore.google.com/detail/return-youtube-dislike/gebbhagfogifgggkldgodflihgfeippi","tested_at":"Tablet 2560×1600 · DeX window 1366×768","verdict":"testing"},{"category":"Writing","extension_id":"kbfnbcaeplbcioakkpcpgfkobkghlhen","name":"Grammarly: AI Writing Assistant and Grammar Checker App","notes":"Large extension with in-page overlays. Test suggestion popovers, sign-in and text-field handling with touch and keyboard.","publisher":"Grammarly","purpose":"Checks grammar, spelling, clarity and tone in web text fields.","store_url":"https://chromewebstore.google.com/detail/grammarly-ai-writing-assi/kbfnbcaeplbcioakkpcpgfkobkghlhen","tested_at":"Tablet 2560×1600 · DeX window 1366×768","verdict":"testing"},{"category":"Language","extension_id":"aapbdbdomjkkjkaonfhkkikfgjllcleb","name":"Google Translate","notes":"Full-page translation is now a built-in browser feature; this extension covers selected-text translation.","publisher":"Google","purpose":"Translates highlighted text and words from the toolbar.","store_url":"https://chromewebstore.google.com/detail/google-translate/aapbdbdomjkkjkaonfhkkikfgjllcleb","tested_at":"Tablet 2560×1600 · DeX window 1366×768","verdict":"testing"},{"category":"Tab Management","extension_id":"chphlpgkkbolifaimnlloiipkdnihall","name":"OneTab","notes":"Tab lists are stored locally. Uninstalling the extension deletes its stored tabs — export before removing.","publisher":"OneTab Ltd","purpose":"Converts open tabs into a single list to reduce clutter and memory use.","store_url":"https://chromewebstore.google.com/detail/onetab/chphlpgkkbolifaimnlloiipkdnihall","tested_at":"Tablet 2560×1600 · DeX window 1366×768","verdict":"testing"},{"category":"Tab Management","extension_id":"edacconmaakjimmfgnblocblbcdcpbko","name":"Session Buddy — Tab & Bookmark Manager","notes":"Dashboard-heavy extension. Test session save/restore, search and collections at both tablet sizes.","publisher":"Hansifer","purpose":"Saves, restores and organises browsing sessions and collections of tabs.","store_url":"https://chromewebstore.google.com/detail/session-buddy-tab-bookmar/edacconmaakjimmfgnblocblbcdcpbko","tested_at":"Tablet 2560×1600 · DeX window 1366×768","verdict":"testing"},{"category":"Developer Tools","extension_id":"infiapocoodhkofhjboemkonbjboopbj","name":"JSON Viewer","notes":"MV3 fork (Lysak/json-viewer) of the classic tulios JSON Viewer, whose original listing was removed. Disable other JSON formatters to avoid conflicts.","publisher":"Dmytrii Lysak","purpose":"Formats and highlights JSON and JSONP in the browser.","store_url":"https://chromewebstore.google.com/detail/json-viewer/infiapocoodhkofhjboemkonbjboopbj","tested_at":"Tablet 2560×1600 · DeX window 1366×768","verdict":"testing"}],"market":"TabDesk Browser — Tablet Extension Market","note":"All verdicts start as testing. Install links open the official Chrome Web Store listing. TabDesk never hosts or repackages extensions.","tested_at":["Tablet 2560x1600","DeX window 1366x768"],"updated":"2026-12-20"}
+{
+ "extensions": [
+  {
+   "category": "Privacy & Security",
+   "extension_id": "ddkjiahejlhfcafbddmgiahcphecmpfh",
+   "name": "uBlock Origin Lite",
+   "notes": "MV3 successor to uBlock Origin. Declarative rules; fewer cosmetic and custom-filter options than the MV2 original.",
+   "publisher": "Raymond Hill (gorhill)",
+   "purpose": "Efficient MV3 content blocker for ads, trackers and miners.",
+   "store_url": "https://chromewebstore.google.com/detail/ublock-origin-lite/ddkjiahejlhfcafbddmgiahcphecmpfh",
+   "tested_at": "Tablet 2560×1600 · DeX window 1366×768",
+   "verdict": "testing"
+  },
+  {
+   "category": "Appearance",
+   "extension_id": "eimadpbcbfnmbkopoojfekhnkhdbieeh",
+   "name": "Dark Reader",
+   "notes": "The original Dark Reader. Check per-site rendering and popup layout at tablet widths.",
+   "publisher": "Dark Reader Ltd",
+   "purpose": "Generates a dark theme for websites, with brightness and contrast controls.",
+   "store_url": "https://chromewebstore.google.com/detail/dark-reader/eimadpbcbfnmbkopoojfekhnkhdbieeh",
+   "tested_at": "Tablet 2560×1600 · DeX window 1366×768",
+   "verdict": "testing"
+  },
+  {
+   "category": "Privacy & Security",
+   "extension_id": "nngceckbapebfimnlniiiahkandclblb",
+   "name": "Bitwarden Password Manager",
+   "notes": "Core vault and autofill do not need a desktop app. Biometric unlock via native messaging will not work on Android.",
+   "publisher": "Bitwarden Inc.",
+   "purpose": "Password manager and passkey vault with autofill.",
+   "store_url": "https://chromewebstore.google.com/detail/bitwarden-password-manage/nngceckbapebfimnlniiiahkandclblb",
+   "tested_at": "Tablet 2560×1600 · DeX window 1366×768",
+   "verdict": "testing"
+  },
+  {
+   "category": "Developer Tools",
+   "extension_id": "dhdgffkkebhmkfjojejmpbldmpobfkfo",
+   "name": "Tampermonkey",
+   "notes": "Userscript editor and dashboard are desktop-sized surfaces; test editing, import and per-script controls on tablet.",
+   "publisher": "Jan Biniok",
+   "purpose": "Runs userscripts that change how websites look and behave.",
+   "store_url": "https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo",
+   "tested_at": "Tablet 2560×1600 · DeX window 1366×768",
+   "verdict": "testing"
+  },
+  {
+   "category": "Video",
+   "extension_id": "mnjggcdmjocbbbhaepdhchncahnbgone",
+   "name": "SponsorBlock for YouTube — Skip Sponsorships",
+   "notes": "Crowdsourced segments. Test on youtube.com in Stellar, not in the YouTube app.",
+   "publisher": "Ajay Ramachandran",
+   "purpose": "Skips sponsor segments, intros and other marked parts of YouTube videos.",
+   "store_url": "https://chromewebstore.google.com/detail/sponsorblock-for-youtube/mnjggcdmjocbbbhaepdhchncahnbgone",
+   "tested_at": "Tablet 2560×1600 · DeX window 1366×768",
+   "verdict": "testing"
+  },
+  {
+   "category": "Shopping",
+   "extension_id": "neebplgakaahbhdphmkckjjcegoiijjo",
+   "name": "Keepa — Amazon Price Tracker",
+   "notes": "Charts are injected into Amazon product pages; test chart width and touch targets on tablet and in a DeX window.",
+   "publisher": "Keepa GmbH",
+   "purpose": "Adds Amazon price-history charts and price-drop alerts.",
+   "store_url": "https://chromewebstore.google.com/detail/keepa-amazon-price-tracke/neebplgakaahbhdphmkckjjcegoiijjo",
+   "tested_at": "Tablet 2560×1600 · DeX window 1366×768",
+   "verdict": "testing"
+  },
+  {
+   "category": "Video",
+   "extension_id": "gebbhagfogifgggkldgodflihgfeippi",
+   "name": "Return YouTube Dislike",
+   "notes": "Counts are estimates from archived data and extension-user votes. Test on youtube.com in Stellar.",
+   "publisher": "returnyoutubedislike.com (Anarios)",
+   "purpose": "Restores an estimated dislike count on YouTube videos.",
+   "store_url": "https://chromewebstore.google.com/detail/return-youtube-dislike/gebbhagfogifgggkldgodflihgfeippi",
+   "tested_at": "Tablet 2560×1600 · DeX window 1366×768",
+   "verdict": "testing"
+  },
+  {
+   "category": "Writing",
+   "extension_id": "kbfnbcaeplbcioakkpcpgfkobkghlhen",
+   "name": "Grammarly: AI Writing Assistant and Grammar Checker App",
+   "notes": "Large extension with in-page overlays. Test suggestion popovers, sign-in and text-field handling with touch and keyboard.",
+   "publisher": "Grammarly",
+   "purpose": "Checks grammar, spelling, clarity and tone in web text fields.",
+   "store_url": "https://chromewebstore.google.com/detail/grammarly-ai-writing-assi/kbfnbcaeplbcioakkpcpgfkobkghlhen",
+   "tested_at": "Tablet 2560×1600 · DeX window 1366×768",
+   "verdict": "testing"
+  },
+  {
+   "category": "Language",
+   "extension_id": "aapbdbdomjkkjkaonfhkkikfgjllcleb",
+   "name": "Google Translate",
+   "notes": "Full-page translation is now a built-in browser feature; this extension covers selected-text translation.",
+   "publisher": "Google",
+   "purpose": "Translates highlighted text and words from the toolbar.",
+   "store_url": "https://chromewebstore.google.com/detail/google-translate/aapbdbdomjkkjkaonfhkkikfgjllcleb",
+   "tested_at": "Tablet 2560×1600 · DeX window 1366×768",
+   "verdict": "testing"
+  },
+  {
+   "category": "Tab Management",
+   "extension_id": "chphlpgkkbolifaimnlloiipkdnihall",
+   "name": "OneTab",
+   "notes": "Tab lists are stored locally. Uninstalling the extension deletes its stored tabs — export before removing.",
+   "publisher": "OneTab Ltd",
+   "purpose": "Converts open tabs into a single list to reduce clutter and memory use.",
+   "store_url": "https://chromewebstore.google.com/detail/onetab/chphlpgkkbolifaimnlloiipkdnihall",
+   "tested_at": "Tablet 2560×1600 · DeX window 1366×768",
+   "verdict": "testing"
+  },
+  {
+   "category": "Tab Management",
+   "extension_id": "edacconmaakjimmfgnblocblbcdcpbko",
+   "name": "Session Buddy — Tab & Bookmark Manager",
+   "notes": "Dashboard-heavy extension. Test session save/restore, search and collections at both tablet sizes.",
+   "publisher": "Hansifer",
+   "purpose": "Saves, restores and organises browsing sessions and collections of tabs.",
+   "store_url": "https://chromewebstore.google.com/detail/session-buddy-tab-bookmar/edacconmaakjimmfgnblocblbcdcpbko",
+   "tested_at": "Tablet 2560×1600 · DeX window 1366×768",
+   "verdict": "testing"
+  },
+  {
+   "category": "Developer Tools",
+   "extension_id": "infiapocoodhkofhjboemkonbjboopbj",
+   "name": "JSON Viewer",
+   "notes": "MV3 fork (Lysak/json-viewer) of the classic tulios JSON Viewer, whose original listing was removed. Disable other JSON formatters to avoid conflicts.",
+   "publisher": "Dmytrii Lysak",
+   "purpose": "Formats and highlights JSON and JSONP in the browser.",
+   "store_url": "https://chromewebstore.google.com/detail/json-viewer/infiapocoodhkofhjboemkonbjboopbj",
+   "tested_at": "Tablet 2560×1600 · DeX window 1366×768",
+   "verdict": "testing"
+  },
+  {
+   "category": "Research",
+   "extension_id": "ekhagklcjbdpajgpjgmbionohlpdbjgc",
+   "name": "Zotero Connector",
+   "notes": "Test via the online-library route: save to zotero.org without the desktop app. The desktop helper (local app connection, citation insertion) cannot run on Android, so expect Partial unless the online save flow is clean.",
+   "publisher": "Corporation for Digital Scholarship",
+   "purpose": "Saves references, PDFs and snapshots from web pages to your Zotero library.",
+   "store_url": "https://chromewebstore.google.com/detail/zotero-connector/ekhagklcjbdpajgpjgmbionohlpdbjgc",
+   "tested_at": "Tablet 2560×1600 · DeX window 1366×768",
+   "verdict": "testing"
+  },
+  {
+   "category": "Productivity",
+   "extension_id": "fdpohaocaechififmbbbbbknoalclacl",
+   "name": "GoFullPage - Full Page Screen Capture",
+   "notes": "Core-five acceptance extension. Capture and export are free; the premium editor is paid. Test long pages, inner scroll areas and export at both tablet sizes.",
+   "publisher": "Full Page LLC",
+   "purpose": "Captures a full-page screenshot of the current page and exports it as PNG, JPEG or PDF.",
+   "store_url": "https://chromewebstore.google.com/detail/gofullpage-full-page-scre/fdpohaocaechififmbbbbbknoalclacl",
+   "tested_at": "Tablet 2560×1600 · DeX window 1366×768",
+   "verdict": "testing"
+  }
+ ],
+ "market": "Stellar Tablet Desktop Browser — Tablet Extension Market",
+ "note": "All verdicts start as testing. Install links open the official Chrome Web Store listing. Stellar never hosts or repackages extensions.",
+ "tested_at": [
+  "Tablet 2560x1600",
+  "DeX window 1366x768"
+ ],
+ "updated": "2026-12-20"
+}
