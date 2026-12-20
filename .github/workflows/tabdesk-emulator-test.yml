@@ -1,0 +1,581 @@
+name: TabDesk Phase 1a - Kiwi Next base APK emulator test
+
+on:
+  workflow_dispatch:
+
+env:
+  APK_URL: https://github.com/djsusmith/kiwi-next/releases/download/v160.0.8157.3/kiwi-next-arm64-v160.0.8157.3.apk
+  EXPECTED_SHA256: eb51775ef7fe729c05a7a3fc3211aec9a64c8ee107e250f7fda4d8810278edb6
+  PKG: com.kiwibrowser.next
+  UBLOCK_URL: https://chromewebstore.google.com/detail/ddkjiahejlhfcafbddmgiahcphecmpfh
+  DARKREADER_URL: https://chromewebstore.google.com/detail/eimadpbcbfnmbkopoojfekhnkhdbieeh
+
+jobs:
+  badging:
+    name: APK download, SHA256 and badging
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download APK and verify SHA256
+        run: |
+          set -e
+          mkdir -p artifacts apk
+          curl -L --fail -o apk/kiwi.apk "$APK_URL"
+          ls -l apk/kiwi.apk | tee artifacts/download.txt
+          echo "expected: $EXPECTED_SHA256" | tee -a artifacts/download.txt
+          sha256sum apk/kiwi.apk | tee -a artifacts/download.txt
+          ACTUAL=$(sha256sum apk/kiwi.apk | cut -d' ' -f1)
+          if [ "$ACTUAL" = "$EXPECTED_SHA256" ]; then
+            echo "SHA256: MATCH" | tee -a artifacts/download.txt
+          else
+            echo "SHA256: MISMATCH actual=$ACTUAL" | tee -a artifacts/download.txt
+            exit 1
+          fi
+
+      - name: aapt2 / apkanalyzer badging
+        run: |
+          set +e
+          AAPT2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1)
+          echo "aapt2: $AAPT2" | tee artifacts/badging.txt
+          "$AAPT2" dump badging apk/kiwi.apk >> artifacts/badging.txt 2>&1
+          echo "--- permissions ---" >> artifacts/badging.txt
+          "$AAPT2" dump permissions apk/kiwi.apk >> artifacts/badging.txt 2>&1
+          APKA="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          echo "apkanalyzer: $APKA" >> artifacts/badging.txt
+          "$APKA" apk summary apk/kiwi.apk >> artifacts/badging.txt 2>&1
+          "$APKA" manifest application-id apk/kiwi.apk >> artifacts/badging.txt 2>&1
+          "$APKA" manifest version-name apk/kiwi.apk >> artifacts/badging.txt 2>&1
+          "$APKA" manifest version-code apk/kiwi.apk >> artifacts/badging.txt 2>&1
+          "$APKA" manifest min-sdk apk/kiwi.apk >> artifacts/badging.txt 2>&1
+          "$APKA" manifest target-sdk apk/kiwi.apk >> artifacts/badging.txt 2>&1
+          echo "--- native lib ABIs in APK ---" >> artifacts/badging.txt
+          unzip -l apk/kiwi.apk | grep -E "lib/[^/]+/" | awk '{print $4}' | cut -d/ -f2 | sort | uniq -c >> artifacts/badging.txt
+          echo "--- signing ---" >> artifacts/badging.txt
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs apk/kiwi.apk >> artifacts/badging.txt 2>&1
+          cat artifacts/badging.txt
+
+      - name: Upload badging artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase1a-badging
+          path: artifacts/
+          if-no-files-found: warn
+
+  emulator-arm64:
+    name: Emulator test - arm64-v8a API 35 tablet
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: Download APK and verify SHA256
+        run: |
+          set -e
+          mkdir -p artifacts apk
+          curl -L --fail -o apk/kiwi.apk "$APK_URL"
+          ls -l apk/kiwi.apk | tee artifacts/download.txt
+          sha256sum apk/kiwi.apk | tee -a artifacts/download.txt
+          ACTUAL=$(sha256sum apk/kiwi.apk | cut -d' ' -f1)
+          if [ "$ACTUAL" = "$EXPECTED_SHA256" ]; then
+            echo "SHA256: MATCH" | tee -a artifacts/download.txt
+          else
+            echo "SHA256: MISMATCH actual=$ACTUAL" | tee -a artifacts/download.txt
+            exit 1
+          fi
+
+      - name: Badging (arm64 job copy)
+        run: |
+          set +e
+          AAPT2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1)
+          "$AAPT2" dump badging apk/kiwi.apk > artifacts/badging.txt 2>&1
+          "$AAPT2" dump permissions apk/kiwi.apk >> artifacts/badging.txt 2>&1
+          unzip -l apk/kiwi.apk | grep -E "lib/[^/]+/" | awk '{print $4}' | cut -d/ -f2 | sort | uniq -c >> artifacts/badging.txt
+          head -50 artifacts/badging.txt
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm || echo "no /dev/kvm (arm64 guest will use TCG emulation)"
+
+      - name: Write test harness
+        run: |
+          cat > harness.py <<'PYEOF'
+          import re, subprocess, sys, time, xml.etree.ElementTree as ET
+
+          def sh(*args, timeout=120):
+              r = subprocess.run(list(args), capture_output=True, text=True, timeout=timeout)
+              return r.stdout or ""
+
+          def adb_shell(cmd, timeout=120):
+              return sh("adb", "shell", cmd, timeout=timeout)
+
+          def dump_nodes():
+              adb_shell("uiautomator dump /sdcard/window_dump.xml", timeout=180)
+              sh("adb", "pull", "/sdcard/window_dump.xml", "artifacts/_dump.xml", timeout=120)
+              try:
+                  tree = ET.parse("artifacts/_dump.xml")
+              except Exception as e:
+                  print("dump parse failed:", e)
+                  return []
+              nodes = []
+              for n in tree.iter("node"):
+                  nodes.append(n.attrib)
+              return nodes
+
+          def center(bounds):
+              m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", bounds or "")
+              if not m:
+                  return None
+              x1, y1, x2, y2 = map(int, m.groups())
+              return ((x1 + x2) // 2, (y1 + y2) // 2)
+
+          def find(pattern, nodes=None):
+              if nodes is None:
+                  nodes = dump_nodes()
+              pats = [p.strip().lower() for p in pattern.split("|") if p.strip()]
+              for n in nodes:
+                  hay = ((n.get("text") or "") + " " + (n.get("content-desc") or "") + " " + (n.get("resource-id") or "")).lower()
+                  for p in pats:
+                      if p in hay:
+                          c = center(n.get("bounds"))
+                          if c:
+                              return c, n
+              return None, None
+
+          def wait_text(pattern, timeout_s):
+              end = time.time() + timeout_s
+              while time.time() < end:
+                  c, n = find(pattern)
+                  if c:
+                      print(f"found '{pattern}' at {c} text={n.get('text')!r} desc={n.get('content-desc')!r}")
+                      return True
+                  time.sleep(6)
+              print(f"TIMEOUT waiting for '{pattern}' after {timeout_s}s")
+              return False
+
+          def tap_text(pattern, timeout_s):
+              end = time.time() + timeout_s
+              while time.time() < end:
+                  c, n = find(pattern)
+                  if c:
+                      print(f"tapping '{pattern}' at {c} text={n.get('text')!r} desc={n.get('content-desc')!r}")
+                      adb_shell(f"input tap {c[0]} {c[1]}")
+                      return True
+                  time.sleep(6)
+              print(f"TIMEOUT tap '{pattern}' after {timeout_s}s")
+              return False
+
+          def screenshot(path):
+              adb_shell("screencap -p /sdcard/_shot.png", timeout=180)
+              sh("adb", "pull", "/sdcard/_shot.png", path, timeout=120)
+              print("screenshot ->", path)
+
+          def dump_save(path):
+              adb_shell("uiautomator dump /sdcard/window_dump.xml", timeout=180)
+              sh("adb", "pull", "/sdcard/window_dump.xml", path, timeout=120)
+              print("dump ->", path)
+
+          def wait_pkg(pkg, timeout_s):
+              end = time.time() + timeout_s
+              while time.time() < end:
+                  pid = adb_shell(f"pidof {pkg}").strip()
+                  if pid:
+                      print(f"pidof {pkg} = {pid}")
+                      return True
+                  time.sleep(6)
+              print(f"TIMEOUT pidof {pkg}")
+              return False
+
+          def fre_loop(rounds):
+              buttons = ["Use without an account", "No thanks", "Skip", "Accept and continue", "Accept", "Agree", "Continue", "Got it", "Not now", "Dismiss", "OK"]
+              for i in range(rounds):
+                  nodes = dump_nodes()
+                  texts = sorted({(n.get("text") or "").strip() for n in nodes if (n.get("text") or "").strip()})
+                  print(f"FRE round {i}: visible texts sample: {texts[:25]}")
+                  tapped = False
+                  for b in buttons:
+                      c, n = find(b, nodes)
+                      if c:
+                          print(f"FRE tapping '{b}' at {c}")
+                          adb_shell(f"input tap {c[0]} {c[1]}")
+                          tapped = True
+                          break
+                  if not tapped:
+                      print("FRE: no known button found, stopping loop")
+                      return
+                  time.sleep(10)
+
+          def omnibox(text):
+              c, n = find("url_bar|Search or type|Search the web|omnibox")
+              if not c:
+                  print("omnibox not found")
+                  return False
+              print(f"omnibox tap at {c}")
+              adb_shell(f"input tap {c[0]} {c[1]}")
+              time.sleep(4)
+              adb_shell(f"input text '{text}'")
+              time.sleep(3)
+              adb_shell("input keyevent 66")
+              return True
+
+          def main():
+              cmd = sys.argv[1]
+              if cmd == "screenshot":
+                  screenshot(sys.argv[2])
+              elif cmd == "dump-save":
+                  dump_save(sys.argv[2])
+              elif cmd == "wait-text":
+                  sys.exit(0 if wait_text(sys.argv[2], int(sys.argv[3])) else 1)
+              elif cmd == "tap-text":
+                  sys.exit(0 if tap_text(sys.argv[2], int(sys.argv[3])) else 1)
+              elif cmd == "has-text":
+                  c, n = find(sys.argv[2])
+                  sys.exit(0 if c else 1)
+              elif cmd == "wait-pkg":
+                  sys.exit(0 if wait_pkg(sys.argv[2], int(sys.argv[3])) else 1)
+              elif cmd == "fre-loop":
+                  fre_loop(int(sys.argv[2]))
+              elif cmd == "omnibox":
+                  sys.exit(0 if omnibox(sys.argv[2]) else 1)
+              elif cmd == "list-texts":
+                  nodes = dump_nodes()
+                  for n in nodes:
+                      t = (n.get("text") or "").strip()
+                      d = (n.get("content-desc") or "").strip()
+                      if t or d:
+                          print(f"text={t!r} desc={d!r} bounds={n.get('bounds')} clickable={n.get('clickable')}")
+              else:
+                  print("unknown", cmd)
+                  sys.exit(2)
+
+          if __name__ == "__main__":
+              main()
+          PYEOF
+          python3 -m py_compile harness.py && echo "harness.py OK"
+
+      - name: Write emulator test script
+        run: |
+          cat > run_tests.sh <<'SHEOF'
+          #!/usr/bin/env bash
+          set +e
+          mkdir -p artifacts
+          V=artifacts/verdicts.txt
+          : > "$V"
+          log(){ echo "$1" | tee -a "$V"; }
+          shot(){ python3 harness.py screenshot "artifacts/$1"; }
+          dump(){ python3 harness.py dump-save "artifacts/$1"; }
+
+          log "run_start_utc: $(date -u +%FT%TZ)"
+          adb wait-for-device
+          log "device_model: $(adb shell getprop ro.product.model | tr -d '\r')"
+          log "api_level: $(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+          log "cpu_abi: $(adb shell getprop ro.product.cpu.abi | tr -d '\r')"
+          log "cpu_abilist: $(adb shell getprop ro.product.cpu.abilist | tr -d '\r')"
+          log "wm_size: $(adb shell wm size | tr -d '\r')"
+          log "wm_density: $(adb shell wm density | tr -d '\r')"
+          adb shell wm size > artifacts/display.txt
+          adb shell wm density >> artifacts/display.txt
+
+          log "apk_sha256_in_ci: $(sha256sum apk/kiwi.apk | cut -d' ' -f1)"
+          log "apk_size_bytes: $(stat -c%s apk/kiwi.apk)"
+
+          echo "=== INSTALL ==="
+          INSTALL_OUT=$(adb install -r apk/kiwi.apk 2>&1)
+          echo "$INSTALL_OUT" | tee artifacts/install-output.txt
+          if echo "$INSTALL_OUT" | grep -qi "Success"; then
+            log "install: SUCCESS"
+          else
+            log "install: FAILED"
+            log "install_output: $INSTALL_OUT"
+            shot 00-install-failed-home.png
+            adb logcat -d > artifacts/logcat.txt 2>&1
+            log "verdict_overall: INSTALL_FAILED"
+            cat "$V"
+            exit 1
+          fi
+          adb shell dumpsys package "$PKG" > artifacts/package-dumpsys.txt 2>&1
+          log "installed_version: $(adb shell dumpsys package $PKG | grep -m1 versionName | tr -d '\r')"
+
+          launch_browser(){
+            COMP=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$PKG" | tail -1 | tr -d '\r')
+            log "launcher_component: $COMP"
+            adb shell am start -n "$COMP"
+            python3 harness.py wait-pkg "$PKG" 300
+          }
+          open_url(){
+            echo "open_url: $1"
+            adb shell am start -a android.intent.action.VIEW -d "'$1'" "$PKG"
+          }
+
+          echo "=== FIRST LAUNCH ==="
+          launch_browser
+          sleep 20
+          shot 01-first-launch.png
+          dump 01-first-launch.xml
+          python3 harness.py list-texts > artifacts/01-texts.txt 2>&1; head -60 artifacts/01-texts.txt
+
+          echo "=== FRE / FIRST RUN ==="
+          python3 harness.py fre-loop 8
+          sleep 15
+          shot 02-after-fre.png
+          dump 02-after-fre.xml
+
+          echo "=== NTP ==="
+          open_url "about:blank"
+          sleep 10
+          # NTP: press home-like new tab via VIEW of empty then screenshot whatever shows
+          shot 03-ntp.png
+          dump 03-ntp.xml
+          python3 harness.py list-texts > artifacts/03-texts.txt 2>&1; head -60 artifacts/03-texts.txt
+          if python3 harness.py has-text "Search or type|Search the web|url_bar"; then
+            log "ntp_or_toolbar: toolbar_found"
+          else
+            log "ntp_or_toolbar: toolbar_NOT_found_in_dump"
+          fi
+
+          echo "=== EXTENSIONS PAGE ==="
+          open_url "chrome://extensions"
+          if python3 harness.py wait-text "Extensions" 240; then
+            log "extensions_page: REACHED_via_intent"
+          else
+            log "extensions_page: intent_did_not_reach_trying_omnibox"
+            python3 harness.py omnibox "chrome://extensions"
+            if python3 harness.py wait-text "Extensions" 240; then
+              log "extensions_page: REACHED_via_omnibox"
+            else
+              log "extensions_page: NOT_REACHED"
+            fi
+          fi
+          sleep 10
+          shot 04-extensions.png
+          dump 04-extensions.xml
+          python3 harness.py list-texts > artifacts/04-texts.txt 2>&1; head -80 artifacts/04-texts.txt
+
+          echo "=== UBLOCK ORIGIN LITE ==="
+          UBLOCK_STAGE="not_started"
+          open_url "$UBLOCK_URL"
+          if python3 harness.py wait-text "Add to Chrome|uBlock Origin Lite" 300; then
+            UBLOCK_STAGE="webstore_page_loaded"
+          else
+            UBLOCK_STAGE="webstore_page_not_confirmed"
+          fi
+          sleep 10
+          shot 05-webstore-ublock.png
+          dump 05-webstore-ublock.xml
+          python3 harness.py list-texts > artifacts/05-texts.txt 2>&1; head -80 artifacts/05-texts.txt
+          if python3 harness.py tap-text "Add to Chrome" 180; then
+            UBLOCK_STAGE="add_to_chrome_tapped"
+            sleep 20
+            shot 06-ublock-confirm.png
+            dump 06-ublock-confirm.xml
+            if python3 harness.py tap-text "Add extension" 180; then
+              UBLOCK_STAGE="add_extension_confirmed"
+              sleep 40
+              shot 07-ublock-after-add.png
+              dump 07-ublock-after-add.xml
+            else
+              UBLOCK_STAGE="confirm_dialog_not_found_or_not_tapped"
+              shot 07-ublock-after-add.png
+              dump 07-ublock-after-add.xml
+            fi
+          else
+            UBLOCK_STAGE="add_to_chrome_button_not_found"
+          fi
+          open_url "chrome://extensions"
+          sleep 15
+          if python3 harness.py wait-text "uBlock" 240; then
+            log "ublock_origin_lite: INSTALLED_LISTED_ON_EXTENSIONS_PAGE (stage=$UBLOCK_STAGE)"
+          else
+            log "ublock_origin_lite: NOT_LISTED_ON_EXTENSIONS_PAGE (stage=$UBLOCK_STAGE)"
+          fi
+          shot 08-extensions-after-ublock.png
+          dump 08-extensions-after-ublock.xml
+
+          echo "=== DARK READER ==="
+          DR_STAGE="not_started"
+          open_url "$DARKREADER_URL"
+          if python3 harness.py wait-text "Add to Chrome|Dark Reader" 300; then
+            DR_STAGE="webstore_page_loaded"
+          else
+            DR_STAGE="webstore_page_not_confirmed"
+          fi
+          sleep 10
+          shot 09-webstore-darkreader.png
+          dump 09-webstore-darkreader.xml
+          python3 harness.py list-texts > artifacts/09-texts.txt 2>&1; head -80 artifacts/09-texts.txt
+          if python3 harness.py tap-text "Add to Chrome" 180; then
+            DR_STAGE="add_to_chrome_tapped"
+            sleep 20
+            shot 10-darkreader-confirm.png
+            dump 10-darkreader-confirm.xml
+            if python3 harness.py tap-text "Add extension" 180; then
+              DR_STAGE="add_extension_confirmed"
+              sleep 40
+              shot 11-darkreader-after-add.png
+              dump 11-darkreader-after-add.xml
+            else
+              DR_STAGE="confirm_dialog_not_found_or_not_tapped"
+              shot 11-darkreader-after-add.png
+              dump 11-darkreader-after-add.xml
+            fi
+          else
+            DR_STAGE="add_to_chrome_button_not_found"
+          fi
+          open_url "chrome://extensions"
+          sleep 15
+          if python3 harness.py wait-text "Dark Reader" 240; then
+            log "dark_reader: INSTALLED_LISTED_ON_EXTENSIONS_PAGE (stage=$DR_STAGE)"
+          else
+            log "dark_reader: NOT_LISTED_ON_EXTENSIONS_PAGE (stage=$DR_STAGE)"
+          fi
+          shot 12-extensions-after-darkreader.png
+          dump 12-extensions-after-darkreader.xml
+
+          echo "=== SMALL WINDOW 1366x768 ==="
+          adb shell wm size 1366x768
+          adb shell wm density 160
+          adb shell am force-stop "$PKG"
+          sleep 5
+          launch_browser
+          sleep 20
+          shot 13-smallwindow-ntp.png
+          dump 13-smallwindow-ntp.xml
+          open_url "chrome://extensions"
+          sleep 15
+          shot 14-smallwindow-extensions.png
+          dump 14-smallwindow-extensions.xml
+          adb shell wm size reset
+          adb shell wm density reset
+          log "small_window_1366x768: captured"
+
+          echo "=== LOGCAT CRASH CHECK ==="
+          adb logcat -d > artifacts/logcat.txt 2>&1
+          FATAL_COUNT=$(grep -c "FATAL EXCEPTION" artifacts/logcat.txt || true)
+          PKG_FATAL=$(grep -A3 "FATAL EXCEPTION" artifacts/logcat.txt | grep -c "$PKG" || true)
+          ANR_COUNT=$(grep -c "ANR in $PKG" artifacts/logcat.txt || true)
+          log "logcat_fatal_exception_total: $FATAL_COUNT"
+          log "logcat_fatal_mentioning_pkg_context: $PKG_FATAL"
+          log "logcat_anr_pkg: $ANR_COUNT"
+          grep -E "FATAL EXCEPTION|AndroidRuntime|ANR in" artifacts/logcat.txt | head -40 | tee artifacts/crash-grep.txt
+          PID=$(adb shell pidof "$PKG" | tr -d '\r')
+          if [ -n "$PID" ]; then log "browser_process_alive_at_end: yes pid=$PID"; else log "browser_process_alive_at_end: NO"; fi
+          log "run_end_utc: $(date -u +%FT%TZ)"
+          echo "===== VERDICTS ====="
+          cat "$V"
+          ls -lh artifacts/
+          SHEOF
+          bash -n run_tests.sh && echo "run_tests.sh syntax OK"
+
+      - name: Run emulator test (arm64-v8a, API 35, tablet)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: arm64-v8a
+          profile: pixel_tablet
+          cores: 4
+          ram-size: 4096M
+          heap-size: 1024M
+          emulator-boot-timeout: 1800
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none -no-snapshot
+          script: bash run_tests.sh
+
+      - name: Print verdicts
+        if: always()
+        run: |
+          echo "===== verdicts.txt ====="
+          cat artifacts/verdicts.txt 2>/dev/null || echo "no verdicts.txt"
+          echo "===== artifacts ====="
+          ls -lh artifacts/ 2>/dev/null || echo "no artifacts dir"
+
+      - name: Upload arm64 emulator artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase1a-emulator-arm64
+          path: artifacts/
+          if-no-files-found: warn
+
+  emulator-x86-abi:
+    name: ABI evidence - x86_64 API 35 tablet install attempt
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Download APK and verify SHA256
+        run: |
+          set -e
+          mkdir -p artifacts apk
+          curl -L --fail -o apk/kiwi.apk "$APK_URL"
+          sha256sum apk/kiwi.apk | tee artifacts/download.txt
+          ACTUAL=$(sha256sum apk/kiwi.apk | cut -d' ' -f1)
+          if [ "$ACTUAL" = "$EXPECTED_SHA256" ]; then echo "SHA256: MATCH" | tee -a artifacts/download.txt; else echo "SHA256: MISMATCH" | tee -a artifacts/download.txt; exit 1; fi
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Write ABI test script
+        run: |
+          cat > abi_tests.sh <<'SHEOF'
+          #!/usr/bin/env bash
+          set +e
+          mkdir -p artifacts
+          V=artifacts/verdicts.txt
+          : > "$V"
+          log(){ echo "$1" | tee -a "$V"; }
+          log "run_start_utc: $(date -u +%FT%TZ)"
+          adb wait-for-device
+          log "device_model: $(adb shell getprop ro.product.model | tr -d '\r')"
+          log "api_level: $(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+          log "cpu_abi: $(adb shell getprop ro.product.cpu.abi | tr -d '\r')"
+          log "cpu_abilist: $(adb shell getprop ro.product.cpu.abilist | tr -d '\r')"
+          log "wm_size: $(adb shell wm size | tr -d '\r')"
+          adb shell screencap -p /sdcard/home.png
+          adb pull /sdcard/home.png artifacts/00-x86-home.png
+          echo "=== INSTALL ATTEMPT ON x86_64 ==="
+          INSTALL_OUT=$(adb install -r apk/kiwi.apk 2>&1)
+          echo "$INSTALL_OUT" | tee artifacts/install-output.txt
+          if echo "$INSTALL_OUT" | grep -qi "Success"; then
+            log "x86_install: UNEXPECTED_SUCCESS"
+          else
+            log "x86_install: FAILED"
+            log "x86_install_output: $INSTALL_OUT"
+          fi
+          adb logcat -d > artifacts/logcat.txt 2>&1
+          log "run_end_utc: $(date -u +%FT%TZ)"
+          cat "$V"
+          SHEOF
+          bash -n abi_tests.sh && echo "abi_tests.sh syntax OK"
+
+      - name: Run x86_64 emulator ABI test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_tablet
+          cores: 4
+          ram-size: 4096M
+          emulator-boot-timeout: 900
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none -no-snapshot
+          script: bash abi_tests.sh
+
+      - name: Print verdicts
+        if: always()
+        run: |
+          cat artifacts/verdicts.txt 2>/dev/null || echo "no verdicts.txt"
+          ls -lh artifacts/ 2>/dev/null || true
+
+      - name: Upload x86 ABI artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase1a-emulator-x86-abi
+          path: artifacts/
+          if-no-files-found: warn
