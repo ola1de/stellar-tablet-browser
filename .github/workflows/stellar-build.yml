@@ -20,25 +20,34 @@ permissions:
   contents: write
 
 jobs:
+  setup:
+    name: Resolve CPU matrix
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        run: |
+          ARM='{"cpu":"arm64","args_file":".build/stellar/args.gn","out_dir":"out/StellarArm64","apk_name":"stellar-arm64.apk"}'
+          X64='{"cpu":"x64","args_file":".build/stellar/args-x64.gn","out_dir":"out/StellarX64","apk_name":"stellar-x64.apk"}'
+          case "${{ inputs.cpus }}" in
+            arm64) M="{\"include\":[$ARM]}";;
+            x64) M="{\"include\":[$X64]}";;
+            *) M="{\"include\":[$ARM,$X64]}";;
+          esac
+          echo "matrix=$M" >> "$GITHUB_OUTPUT"
+          echo "Matrix: $M"
+
   build:
     name: Build ${{ matrix.cpu }}
     # arm64 = release artifact for real devices; x64 = emulator-test
     # vehicle (Phase 1a: arm64 Chromium cannot render on GH runners).
-    if: ${{ github.event.inputs.cpus == 'both' || github.event.inputs.cpus == matrix.cpu }}
+    needs: setup
     runs-on: ubuntu-latest
     timeout-minutes: 355
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - cpu: arm64
-            args_file: .build/stellar/args.gn
-            out_dir: out/StellarArm64
-            apk_name: stellar-arm64.apk
-          - cpu: x64
-            args_file: .build/stellar/args-x64.gn
-            out_dir: out/StellarX64
-            apk_name: stellar-x64.apk
+      matrix: ${{ fromJSON(needs.setup.outputs.matrix) }}
 
     env:
       CHROMIUM_ROOT: /home/runner/chromium
