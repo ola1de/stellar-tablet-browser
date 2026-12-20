@@ -1,0 +1,240 @@
+name: 'TabDesk Browser APK (Chromium 160, GitHub-hosted)'
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: tabdesk-build
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+
+    env:
+      CHROMIUM_ROOT: /home/runner/chromium
+      OUT_DIR: out/TabDeskArm64
+      CCACHE_DIR: /home/runner/.ccache
+      CCACHE_BASEDIR: /home/runner/chromium/src
+      CCACHE_COMPILERCHECK: content
+      CCACHE_SLOPPINESS: time_macros,include_file_mtime,include_file_ctime
+      DEPOT_TOOLS_UPDATE: '1'
+
+    steps:
+      - name: Checkout TabDesk overlay (sparse)
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts
+            .build
+            CHROMIUM_VERSION
+          sparse-checkout-cone-mode: true
+
+      - name: Read target Chromium version
+        id: version
+        run: |
+          source CHROMIUM_VERSION
+          TAG="${CHROMIUM_MAJOR}.${CHROMIUM_MINOR}.${CHROMIUM_BUILD}.${CHROMIUM_PATCH}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Target Chromium tag: ${TAG}"
+          echo "PATCH_HASH=${{ hashFiles('scripts/apply_kiwi_160_patches.py', 'scripts/apply_tabdesk_patches.py', '.build/tabdesk/args.gn') }}" >> "$GITHUB_ENV"
+
+      - name: Free disk space aggressively
+        run: |
+          echo "=== df -h BEFORE freeing ==="
+          df -h
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/share/swift \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/node_modules \
+            /usr/share/miniconda /opt/microsoft /usr/local/share/powershell \
+            /usr/local/julia* /opt/az /usr/share/az_* /opt/google/chrome \
+            /usr/local/bin/heroku /usr/local/bin/minikube /usr/local/bin/kubectl \
+            /usr/local/bin/helm /usr/local/bin/kustomize || true
+          sudo docker image prune --all --force || true
+          sudo apt-get purge -y -qq mono-complete microsoft-edge-stable google-chrome-stable \
+            powershell azure-cli 2>/dev/null || true
+          sudo apt-get autoremove -y -qq || true
+          sudo apt-get clean || true
+          echo "=== df -h AFTER freeing ==="
+          df -h
+          FREE_GB=$(df -BG --output=avail / | tail -1 | tr -dc '0-9')
+          echo "Free space on /: ${FREE_GB}GB (target 60GB+)"
+          if [ "$FREE_GB" -lt 55 ]; then
+            echo "::warning::Only ${FREE_GB}GB free after cleanup; Chromium build may run out of disk."
+          fi
+
+      - name: Add swap (link step headroom)
+        run: |
+          if [ ! -f /swapfile ]; then
+            sudo fallocate -l 8G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=8192
+            sudo chmod 600 /swapfile
+            sudo mkswap /swapfile
+            sudo swapon /swapfile
+          fi
+          free -h
+
+      - name: Install host dependencies and ccache
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq git curl rsync python3 build-essential pkg-config \
+            libglib2.0-dev libnss3 libxcb1 libx11-6 libxext6 libxi6 libxrender1 libxtst6 ccache
+          ccache --version
+          ccache --set-config=max_size=4G
+          ccache --set-config=compression=true
+          ccache --set-config=compression_level=3
+
+      - name: Restore ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/.ccache
+          key: tabdesk-ccache-${{ steps.version.outputs.tag }}-${{ env.PATCH_HASH }}-${{ github.run_id }}-restore
+          restore-keys: |
+            tabdesk-ccache-${{ steps.version.outputs.tag }}-${{ env.PATCH_HASH }}-
+            tabdesk-ccache-${{ steps.version.outputs.tag }}-
+
+      - name: Install depot_tools
+        run: |
+          git clone --depth 1 https://chromium.googlesource.com/chromium/tools/depot_tools.git "$HOME/depot_tools"
+          echo "$HOME/depot_tools" >> "$GITHUB_PATH"
+
+      - name: Sync Chromium at target tag (shallow)
+        env:
+          TARGET_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          mkdir -p "$CHROMIUM_ROOT"
+          cd "$CHROMIUM_ROOT"
+          fetch --nohooks --no-history android
+          cd src
+          git fetch --depth=1 origin "refs/tags/${TARGET_TAG}:refs/tags/${TARGET_TAG}"
+          git checkout -f "tags/${TARGET_TAG}"
+          cd "$CHROMIUM_ROOT"
+          gclient sync -D --no-history
+          gclient runhooks
+          echo "=== df -h AFTER sync ==="
+          df -h
+          du -sh "$CHROMIUM_ROOT/src" || true
+
+      - name: Apply Kiwi patches, then TabDesk patches (no MCP bridge)
+        run: |
+          python3 scripts/apply_kiwi_160_patches.py --chromium-src "${CHROMIUM_ROOT}/src"
+          python3 scripts/apply_tabdesk_patches.py --chromium-src "${CHROMIUM_ROOT}/src"
+          test ! -d "${CHROMIUM_ROOT}/src/extensions/kiwi_mcp_bridge" || { echo "::error::kiwi_mcp_bridge present in src; TabDesk must not ship it"; exit 1; }
+          mkdir -p "${CHROMIUM_ROOT}/src/${OUT_DIR}"
+          cp .build/tabdesk/args.gn "${CHROMIUM_ROOT}/src/${OUT_DIR}/args.gn"
+          cat "${CHROMIUM_ROOT}/src/${OUT_DIR}/args.gn"
+
+      - name: GN gen (extensions arg is mandatory)
+        run: |
+          cd "${CHROMIUM_ROOT}/src"
+          if ! gn gen "${OUT_DIR}" 2>&1 | tee /tmp/gn_gen.log; then
+            if grep -q "enable_desktop_android_extensions" /tmp/gn_gen.log; then
+              echo "::error::gn gen rejected enable_desktop_android_extensions. Extensions are the core of TabDesk; refusing to build without them. Fix the arg/patch, do not strip it."
+            else
+              echo "::error::gn gen failed; see log above."
+            fi
+            exit 1
+          fi
+          gn args "${OUT_DIR}" --list --short | grep -E "desktop_android|manifest_package|android_channel" || true
+
+      - name: Build chrome_public_apk (part 1 of 2, cache-safe)
+        run: |
+          cd "${CHROMIUM_ROOT}/src"
+          ccache --zero-stats || true
+          timeout 150m autoninja -C "${OUT_DIR}" chrome_public_apk || echo "Part 1 stopped (timeout or error); ccache will be saved and part 2 continues."
+          ccache --show-stats || true
+          df -h
+
+      - name: Save ccache after part 1
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: /home/runner/.ccache
+          key: tabdesk-ccache-${{ steps.version.outputs.tag }}-${{ env.PATCH_HASH }}-${{ github.run_id }}-b1
+
+      - name: Build chrome_public_apk (part 2 of 2)
+        run: |
+          cd "${CHROMIUM_ROOT}/src"
+          timeout 110m autoninja -C "${OUT_DIR}" chrome_public_apk || echo "Part 2 stopped (timeout or error)."
+          ccache --show-stats || true
+          df -h
+
+      - name: Save ccache after part 2
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: /home/runner/.ccache
+          key: tabdesk-ccache-${{ steps.version.outputs.tag }}-${{ env.PATCH_HASH }}-${{ github.run_id }}-b2
+
+      - name: Verify APK exists
+        id: apkcheck
+        run: |
+          APK="${CHROMIUM_ROOT}/src/${OUT_DIR}/apks/ChromePublic.apk"
+          if [ -f "$APK" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "APK built: $APK"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "::error::APK not produced in this run. ccache has been saved; re-dispatch this workflow to continue from the warm cache."
+          fi
+
+      - name: Fail if APK missing (rerun continues from ccache)
+        if: steps.apkcheck.outputs.exists != 'true'
+        run: exit 1
+
+      - name: Package APK, print size and SHA256, aapt badging
+        run: |
+          APK="${CHROMIUM_ROOT}/src/${OUT_DIR}/apks/ChromePublic.apk"
+          cp "$APK" "${GITHUB_WORKSPACE}/tabdesk-arm64.apk"
+          ls -lh "${GITHUB_WORKSPACE}/tabdesk-arm64.apk"
+          echo "APK size bytes: $(stat -c%s "${GITHUB_WORKSPACE}/tabdesk-arm64.apk")"
+          sha256sum "${GITHUB_WORKSPACE}/tabdesk-arm64.apk"
+          AAPT2=$(find "${CHROMIUM_ROOT}/src/third_party/android_sdk" -name aapt2 -type f 2>/dev/null | head -1)
+          if [ -z "$AAPT2" ]; then
+            AAPT2=$(find /usr/local/lib/android /opt/android* "$HOME/Android" -name aapt2 -type f 2>/dev/null | head -1)
+          fi
+          if [ -n "$AAPT2" ]; then
+            echo "Using aapt2: $AAPT2"
+            "$AAPT2" dump badging "${GITHUB_WORKSPACE}/tabdesk-arm64.apk" | head -20
+          else
+            echo "::warning::aapt2 not found; badging skipped. Installing minimal build-tools..."
+            mkdir -p "$HOME/cmdline-tools"
+            curl -fsSL -o /tmp/cmdtools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            unzip -q /tmp/cmdtools.zip -d "$HOME/cmdline-tools"
+            export ANDROID_HOME="$HOME/android-sdk"
+            yes | "$HOME/cmdline-tools/cmdline-tools/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --licenses >/dev/null 2>&1 || true
+            "$HOME/cmdline-tools/cmdline-tools/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "build-tools;35.0.0"
+            "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "${GITHUB_WORKSPACE}/tabdesk-arm64.apk" | head -20
+          fi
+
+      - name: Upload TabDesk ARM64 APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tabdesk-arm64-${{ steps.version.outputs.tag }}
+          path: tabdesk-arm64.apk
+          retention-days: 30
+
+      - name: Create prerelease v0.1.0-tablet
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.0-tablet
+          name: TabDesk Browser v0.1.0-tablet (Chromium ${{ steps.version.outputs.tag }})
+          body: |
+            ### TabDesk Browser v0.1.0-tablet — first TabDesk build
+
+            Tablet-first desktop-class Chromium browser for Android (ARM64).
+
+            - **Engine:** Chromium ${{ steps.version.outputs.tag }} with Kiwi Next desktop-Android patches
+            - **Package:** `com.olawande.tabdesk`
+            - **Extensions:** Manifest V3 desktop extensions, `chrome://extensions`, Chrome Web Store installs
+            - **Security:** Kiwi Next loopback CDP TCP server (127.0.0.1:9222) and MCP bridge removed; tab DevTools and `chrome://inspect` kept
+            - **Market:** default homepage opens the Tablet Extension Market
+
+            Built on GitHub-hosted runners. Prerelease — test build.
+          files: tabdesk-arm64.apk
+          draft: false
+          prerelease: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
