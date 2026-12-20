@@ -111,8 +111,20 @@ jobs:
           git fetch --depth=1 origin "refs/tags/${TARGET_TAG}:refs/tags/${TARGET_TAG}"
           git checkout -f "tags/${TARGET_TAG}"
           cd "$CHROMIUM_ROOT"
-          gclient sync -D --no-history
-          gclient runhooks
+          # googlesource rate-limits parallel fetches (HTTP 429 seen in run
+          # 50659375402); cap jobs and retry the resumable sync with backoff.
+          for attempt in 1 2 3 4; do
+            if gclient sync -D --no-history --jobs 6; then
+              break
+            fi
+            echo "::warning::gclient sync attempt ${attempt} failed; backing off"
+            if [ "$attempt" = "4" ]; then
+              echo "::error::gclient sync failed after 4 attempts"
+              exit 1
+            fi
+            sleep $((attempt * 60))
+          done
+          gclient runhooks || { echo "::warning::runhooks failed once; retrying"; sleep 30; gclient runhooks; }
           echo "=== df -h AFTER sync ==="
           df -h
           du -sh "$CHROMIUM_ROOT/src" || true
