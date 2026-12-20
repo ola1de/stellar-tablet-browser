@@ -36,7 +36,7 @@ function card(e, i){
   const idBlock = id
     ? `<div class="id-row"><code id="extid-${i}">${esc(id)}</code><button class="btn btn-small" type="button" data-copy="${esc(id)}" data-status="status-${i}">Copy ID</button></div>
        <p class="copy-status" id="status-${i}" role="status" aria-live="polite"></p>
-       <p class="id-help">Paste this ID into Chrome Web Store search, or open <code>chrome://extensions</code> in TabDesk (enable Developer mode if needed) and confirm the installed extension shows the same ID.</p>`
+       <p class="id-help">Paste this ID into Chrome Web Store search, or open <code>chrome://<wbr>extensions</code> in TabDesk (enable Developer mode if needed) and confirm the installed extension shows the same ID.</p>`
     : `<p class="id-help">ID: verify in store — search the Chrome Web Store for the exact name and publisher above.</p>`;
   return `<article class="card">
     <div class="card-top">
