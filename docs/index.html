@@ -1,734 +1,176 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="google-site-verification" content="afLw1lbTYheULdmwFieSHGNy_YdmCafWWQyhkB1wt-A" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kiwi Next &mdash; Chromium 160, Desktop Extensions, Tab DevTools &amp; Native MCP on Android</title>
-  <link rel="icon" type="image/png" href="kiwi-app-icon.png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap" rel="stylesheet" />
-  <style>
-    :root {
-      --bg-dark: #060b14;
-      --bg-card: rgba(13, 23, 39, 0.72);
-      --primary: #26c6da;
-      --primary-light: #5eead4;
-      --accent: #38bdf8;
-      --text-main: #f8fafc;
-      --text-muted: #94a3b8;
-      --card-border: rgba(94, 234, 212, 0.14);
-      --code-bg: #030712;
-    }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-
-    body {
-      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-      background-color: var(--bg-dark);
-      color: var(--text-main);
-      line-height: 1.65;
-      overflow-x: hidden;
-      background-image:
-        radial-gradient(circle at 15% 10%, rgba(38, 198, 218, 0.16), transparent 42%),
-        radial-gradient(circle at 85% 22%, rgba(56, 189, 248, 0.14), transparent 42%),
-        radial-gradient(circle at 50% 85%, rgba(14, 165, 233, 0.1), transparent 50%);
-      min-height: 100vh;
-    }
-
-    .container {
-      max-width: 1120px;
-      margin: 0 auto;
-      padding: 0 24px;
-    }
-
-    /* Header */
-    header {
-      padding: 20px 0;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      position: sticky;
-      top: 0;
-      z-index: 100;
-      background: rgba(6, 11, 20, 0.85);
-    }
-
-    .nav-wrapper {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 16px;
-    }
-
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      text-decoration: none;
-      color: var(--text-main);
-      font-weight: 800;
-      font-size: 1.25rem;
-      letter-spacing: -0.02em;
-    }
-
-    .brand img {
-      width: 38px;
-      height: 38px;
-      filter: drop-shadow(0 4px 12px rgba(148, 197, 226, 0.35));
-    }
-
-    .nav-links {
-      display: flex;
-      align-items: center;
-      gap: 22px;
-      flex-wrap: wrap;
-    }
-
-    .nav-links a {
-      color: var(--text-muted);
-      text-decoration: none;
-      font-weight: 600;
-      font-size: 0.94rem;
-      transition: color 0.2s;
-    }
-
-    .nav-links a:hover {
-      color: var(--text-main);
-    }
-
-    /* Buttons */
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      padding: 13px 26px;
-      border-radius: 12px;
-      font-weight: 700;
-      font-size: 0.98rem;
-      text-decoration: none;
-      transition: all 0.22s ease;
-      cursor: pointer;
-    }
-
-    .btn-primary {
-      background: linear-gradient(135deg, #2dd4bf, #0284c7);
-      color: #ffffff;
-      box-shadow: 0 8px 26px rgba(14, 165, 233, 0.34);
-    }
-
-    .btn-primary:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 12px 32px rgba(45, 212, 191, 0.45);
-    }
-
-    .btn-secondary {
-      background: rgba(255, 255, 255, 0.05);
-      color: var(--text-main);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-    }
-
-    .btn-secondary:hover {
-      background: rgba(255, 255, 255, 0.1);
-      transform: translateY(-2px);
-    }
-
-    /* Hero */
-    .hero {
-      padding: 68px 0 56px;
-      text-align: center;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
-
-    .hero-logo-box {
-      width: 148px;
-      height: 148px;
-      margin-bottom: 26px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      filter: drop-shadow(0 18px 40px rgba(148, 197, 226, 0.32));
-      transition: transform 0.3s ease;
-    }
-
-    .hero-logo-box:hover {
-      transform: scale(1.05);
-    }
-
-    .hero-logo-box img {
-      width: 100%;
-      height: 100%;
-      display: block;
-    }
-
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 7px 16px;
-      border-radius: 999px;
-      background: rgba(45, 212, 191, 0.12);
-      border: 1px solid rgba(94, 234, 212, 0.32);
-      color: var(--primary-light);
-      font-size: 0.86rem;
-      font-weight: 700;
-      margin-bottom: 22px;
-    }
-
-    .hero h1 {
-      font-size: clamp(2.1rem, 5.2vw, 3.6rem);
-      font-weight: 800;
-      letter-spacing: -0.03em;
-      line-height: 1.12;
-      max-width: 860px;
-      margin-bottom: 20px;
-    }
-
-    .gradient-text {
-      background: linear-gradient(135deg, #5eead4 0%, #38bdf8 55%, #818cf8 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-
-    .hero p {
-      font-size: clamp(1rem, 2.2vw, 1.18rem);
-      color: var(--text-muted);
-      max-width: 720px;
-      margin-bottom: 30px;
-    }
-
-    .hero-actions {
-      display: flex;
-      justify-content: center;
-      gap: 14px;
-      flex-wrap: wrap;
-      margin-bottom: 18px;
-    }
-
-    .checksum-pill {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.78rem;
-      color: var(--text-muted);
-      background: rgba(15, 23, 42, 0.75);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      padding: 8px 14px;
-      border-radius: 10px;
-      max-width: 100%;
-      overflow-x: auto;
-      margin-bottom: 42px;
-    }
-
-    .checksum-pill code {
-      color: var(--primary-light);
-    }
-
-    /* Stats Bar */
-    .stats-bar {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 16px;
-      width: 100%;
-      max-width: 900px;
-    }
-
-    .stat-card {
-      background: var(--bg-card);
-      border: 1px solid var(--card-border);
-      padding: 20px 14px;
-      border-radius: 16px;
-      text-align: center;
-    }
-
-    .stat-num {
-      font-size: 1.45rem;
-      font-weight: 800;
-      color: var(--primary-light);
-      margin-bottom: 4px;
-    }
-
-    .stat-label {
-      font-size: 0.84rem;
-      color: var(--text-muted);
-      font-weight: 600;
-    }
-
-    /* Sections */
-    section {
-      padding: 58px 0;
-    }
-
-    .section-title {
-      text-align: center;
-      font-size: clamp(1.75rem, 3.6vw, 2.35rem);
-      font-weight: 800;
-      margin-bottom: 12px;
-      letter-spacing: -0.02em;
-    }
-
-    .section-sub {
-      text-align: center;
-      color: var(--text-muted);
-      font-size: 1.02rem;
-      max-width: 680px;
-      margin: 0 auto 40px;
-    }
-
-    /* Feature Grid */
-    .features-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-      gap: 20px;
-    }
-
-    .feature-card {
-      background: var(--bg-card);
-      border: 1px solid var(--card-border);
-      border-radius: 18px;
-      padding: 28px;
-      transition: transform 0.22s ease, border-color 0.22s ease;
-    }
-
-    .feature-card:hover {
-      transform: translateY(-4px);
-      border-color: rgba(94, 234, 212, 0.45);
-    }
-
-    .feature-icon {
-      width: 48px;
-      height: 48px;
-      border-radius: 12px;
-      background: rgba(45, 212, 191, 0.12);
-      border: 1px solid rgba(94, 234, 212, 0.25);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 1.45rem;
-      margin-bottom: 16px;
-    }
-
-    .feature-card h3 {
-      font-size: 1.18rem;
-      font-weight: 700;
-      margin-bottom: 10px;
-    }
-
-    .feature-card p {
-      color: var(--text-muted);
-      font-size: 0.94rem;
-    }
-
-    .feature-card code,
-    .panel-box code {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.84rem;
-      color: var(--primary-light);
-      background: rgba(2, 6, 23, 0.7);
-      padding: 2px 6px;
-      border-radius: 6px;
-    }
-
-    /* Panel Boxes */
-    .panel-box {
-      background: linear-gradient(145deg, rgba(13, 23, 39, 0.9), rgba(6, 11, 20, 0.95));
-      border: 1px solid rgba(56, 189, 248, 0.28);
-      border-radius: 22px;
-      padding: 36px;
-      margin-bottom: 32px;
-    }
-
-    .panel-box h2 {
-      font-size: 1.65rem;
-      font-weight: 800;
-      margin-bottom: 12px;
-    }
-
-    .panel-box > p {
-      color: var(--text-muted);
-      margin-bottom: 24px;
-      max-width: 780px;
-    }
-
-    /* MCP Tools Grid */
-    .mcp-tools-list {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 14px;
-      margin-bottom: 24px;
-    }
-
-    .mcp-tool-pill {
-      background: var(--code-bg);
-      border: 1px solid var(--card-border);
-      border-radius: 14px;
-      padding: 18px;
-    }
-
-    .mcp-tool-pill strong {
-      font-family: 'JetBrains Mono', monospace;
-      color: var(--primary-light);
-      display: block;
-      margin-bottom: 6px;
-      font-size: 0.95rem;
-    }
-
-    .mcp-tool-pill span {
-      color: var(--text-muted);
-      font-size: 0.88rem;
-      display: block;
-    }
-
-    /* Code Blocks */
-    pre.code-snippet {
-      background: var(--code-bg);
-      border: 1px solid rgba(56, 189, 248, 0.22);
-      border-radius: 14px;
-      padding: 18px 20px;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.85rem;
-      color: #7dd3fc;
-      overflow-x: auto;
-      line-height: 1.6;
-      margin-top: 14px;
-    }
-
-    /* Patch Matrix Table */
-    .table-wrap {
-      overflow-x: auto;
-      border-radius: 16px;
-      border: 1px solid var(--card-border);
-      background: var(--bg-card);
-    }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      text-align: left;
-      font-size: 0.9rem;
-    }
-
-    th,
-    td {
-      padding: 14px 18px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-      vertical-align: top;
-    }
-
-    th {
-      background: rgba(15, 23, 42, 0.9);
-      color: var(--primary-light);
-      font-weight: 700;
-      font-size: 0.84rem;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
-
-    td code {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.8rem;
-      color: #7dd3fc;
-    }
-
-    tr:last-child td {
-      border-bottom: none;
-    }
-
-    /* Footer */
-    footer {
-      border-top: 1px solid rgba(255, 255, 255, 0.08);
-      padding: 48px 0;
-      text-align: center;
-      color: var(--text-muted);
-      font-size: 0.92rem;
-      margin-top: 24px;
-    }
-
-    footer a {
-      color: var(--primary-light);
-      text-decoration: none;
-      font-weight: 600;
-    }
-
-    footer a:hover {
-      text-decoration: underline;
-    }
-
-    @media (max-width: 720px) {
-      .nav-wrapper,
-      .nav-links {
-        justify-content: center;
-      }
-
-      .hero {
-        padding: 44px 0 36px;
-      }
-
-      .hero-actions {
-        width: 100%;
-        flex-direction: column;
-      }
-
-      .btn {
-        width: 100%;
-      }
-
-      .stats-bar {
-        grid-template-columns: 1fr 1fr;
-      }
-
-      .panel-box {
-        padding: 24px 18px;
-      }
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TabDesk Browser — Tablet Extension Market</title>
+<meta name="description" content="Curated Chrome Web Store extensions for TabDesk Browser, tested at tablet sizes. Install opens the official Chrome Web Store listing.">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231a56db'/%3E%3Crect x='6' y='8' width='20' height='14' rx='2' fill='none' stroke='white' stroke-width='2'/%3E%3Cpath d='M12 26h8' stroke='white' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
 </head>
 <body>
+<a class="skip" href="#extensions">Skip to extensions</a>
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="./" aria-label="TabDesk Browser — Tablet Extension Market, home">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="6" fill="#1a56db"/><rect x="6" y="8" width="20" height="14" rx="2" fill="none" stroke="#fff" stroke-width="2"/><path d="M12 26h8" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
+      <span class="brand-text"><strong>TabDesk Browser</strong><span>Tablet Extension Market</span></span>
+    </a>
+    <nav class="topnav" aria-label="Market sections">
+      <a href="#extensions">Extensions</a>
+      <a href="#how-to-install">How to install</a>
+      <a href="#mv3">MV3 notes</a>
+      <a href="#legend">Compatibility</a>
+      <a href="extensions.json">extensions.json</a>
+    </nav>
+  </div>
+</header>
 
-  <header>
-    <div class="container nav-wrapper">
-      <a href="#" class="brand">
-        <img src="kiwi-app-icon.png" alt="Kiwi Next Logo" />
-        <span>Kiwi Next</span>
-      </a>
-      <div class="nav-links">
-        <a href="#features">Features</a>
-        <a href="#mcp">MCP &amp; CDP</a>
-        <a href="#patches">Chromium 160 Patches</a>
-        <a href="#install">Install</a>
-        <a href="https://github.com/djsusmith/kiwi-next/releases/tag/v160.0.8157.3" target="_blank">Releases</a>
-        <a href="https://github.com/djsusmith/kiwi-next" class="btn btn-primary" target="_blank">GitHub</a>
+<main>
+  <section class="hero">
+    <div class="wrap hero-inner">
+      <div class="hero-copy">
+        <p class="eyebrow">For TabDesk Browser on Android tablets</p>
+        <h1>Extensions that earn their place on a tablet.</h1>
+        <p class="lede">A short, curated list of Chrome Web Store extensions being tested at tablet sizes — full-screen at 2560×1600 and in a DeX-style window at 1366×768. Every install button opens the official Chrome Web Store listing. TabDesk never hosts, repackages or modifies extensions.</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="#extensions">Browse the 12 extensions</a>
+          <a class="btn btn-secondary" href="#how-to-install">How installing works</a>
+        </div>
+        <ul class="hero-points">
+          <li><strong>Official listings only.</strong> You install from Google&rsquo;s store, with Google&rsquo;s update channel.</li>
+          <li><strong>Honest verdicts.</strong> Every extension starts as <em>Testing</em>. A verdict changes only after hands-on checks at both sizes.</li>
+          <li><strong>Tablet-first checks.</strong> Popups, dashboards, touch targets, keyboard use and narrow-window layout.</li>
+        </ul>
+      </div>
+      <aside class="hero-panel" aria-label="Market status">
+        <h2>Market status</h2>
+        <dl>
+          <div><dt>Extensions listed</dt><dd id="stat-total">12</dd></div>
+          <div><dt>Verdict</dt><dd>All testing</dd></div>
+          <div><dt>Test sizes</dt><dd>2560×1600 · 1366×768</dd></div>
+          <div><dt>Install source</dt><dd>Chrome Web Store</dd></div>
+          <div><dt>Data file</dt><dd><a href="extensions.json">extensions.json</a></dd></div>
+        </dl>
+        <p class="panel-note">Testing means the listing and ID below are verified, but TabDesk compatibility is not yet confirmed. Do not read it as a recommendation.</p>
+      </aside>
+    </div>
+  </section>
+
+  <section class="section" id="extensions">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <h2>Extensions</h2>
+          <p>Twelve widely used extensions, one job each. Search, filter by category, then install from the official listing or copy the extension ID.</p>
+        </div>
+        <p class="count" id="result-count" role="status" aria-live="polite"></p>
+      </div>
+
+      <div class="toolbar" role="search">
+        <label class="field field-search">
+          <span>Search</span>
+          <input id="search" type="search" placeholder="Name, publisher or purpose…" autocomplete="off">
+        </label>
+        <label class="field">
+          <span>Category</span>
+          <select id="category">
+            <option value="">All categories</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Verdict</span>
+          <select id="verdict">
+            <option value="">All verdicts</option>
+            <option value="testing">Testing</option>
+            <option value="works">Works</option>
+            <option value="partial">Partial</option>
+            <option value="broken">Broken</option>
+          </select>
+        </label>
+        <button class="btn btn-ghost" id="reset" type="button">Reset filters</button>
+      </div>
+
+      <div class="grid" id="grid"></div>
+      <p class="empty" id="empty" hidden>No extensions match those filters. <button class="linklike" id="empty-reset" type="button">Show all 12</button></p>
+      <noscript><p class="noscript">This market needs JavaScript to render the extension cards. The same data is available as <a href="extensions.json">extensions.json</a>.</p></noscript>
+    </div>
+  </section>
+
+  <section class="section section-alt" id="how-to-install">
+    <div class="wrap">
+      <h2>How to install</h2>
+      <p class="section-lede">Installing takes a minute. There are two routes: the store listing (recommended) and the extension ID.</p>
+      <ol class="steps">
+        <li>
+          <h3>Open the official listing</h3>
+          <p>Tap <strong>Install from Chrome Web Store</strong> on a card. It opens that extension&rsquo;s real listing on <code>chromewebstore.google.com</code> — check the publisher name matches the card before you continue.</p>
+        </li>
+        <li>
+          <h3>Add it in TabDesk</h3>
+          <p>On the listing, choose <strong>Add to Chrome</strong> (TabDesk uses the same install flow), review the permissions, and confirm. The extension appears under <code>chrome://extensions</code> in TabDesk.</p>
+        </li>
+        <li>
+          <h3>Pin it and try it at both sizes</h3>
+          <p>Pin the extension from the toolbar puzzle menu, then use it full-screen and in a smaller window. If a popup overflows or a control is unreachable by touch, that is exactly what the Testing verdict is waiting on — report it with the size you used.</p>
+        </li>
+      </ol>
+      <div class="callout">
+        <h3>Install by ID</h3>
+        <p>Every card also has an <strong>Install by ID</strong> panel with the extension&rsquo;s 32-character ID and a copy button. Use it when a store link is awkward to open: paste the ID into Chrome Web Store search, or open <code>chrome://extensions</code> in TabDesk, enable Developer mode if your build requires it, and verify the installed extension shows the same ID. The ID is the reliable check — extension names are copied by impersonators, IDs are not.</p>
       </div>
     </div>
-  </header>
+  </section>
 
-  <main class="container">
-    <section class="hero">
-      <div class="hero-logo-box">
-        <img src="kiwi-app-icon.png" alt="Kiwi Next White Kiwi App Logo" />
+  <section class="section" id="mv3">
+    <div class="wrap two-col">
+      <div>
+        <h2>Manifest V3 notes</h2>
+        <p>Chrome&rsquo;s extension platform is now Manifest V3 (MV3) only. Google disabled Manifest V2 (MV2) extensions in Chrome 138 in July 2025 and removed the remaining MV2 listings from the Chrome Web Store on <strong>31 August 2026</strong>. If an older guide names an MV2 extension, it can no longer be installed from the store.</p>
+        <ul class="ticks">
+          <li><strong>uBlock Origin Lite</strong> is the MV3 successor to uBlock Origin. It blocks with declarative rules, so some advanced filtering from the MV2 original is not available.</li>
+          <li>MV3 extensions use service workers instead of persistent background pages. Expect brief wake-up delays on first use after idle.</li>
+          <li>Every extension in this market is a current MV3 store listing. Verdicts will note any MV3 behaviour that matters on a tablet.</li>
+        </ul>
       </div>
-      <div class="badge">
-        Verified on Device &bull; Chromium 160.0.8157.3 Dev &bull; Android 17 (API 37)
+      <div class="callout callout-warn">
+        <h3>What will not work on Android</h3>
+        <p>Extensions that depend on <strong>native messaging</strong> — a helper program installed on a desktop operating system — cannot work in TabDesk on Android. The extension itself may install, but the feature that talks to the desktop helper will not. Bitwarden is the example in this list: the vault and autofill work in the browser, while desktop-app biometric unlock does not.</p>
+        <p>Also expect limits where an extension assumes a desktop-only surface, such as a large options page. That is a layout verdict (Partial), not always a hard failure — the legend below explains the difference.</p>
       </div>
-      <h1>Kiwi Browser Reborn on <span class="gradient-text">Chromium 160</span> with Native AI Agent Control.</h1>
-      <p>
-        Authentic desktop Manifest V3 extensions on smartphones, full Developer Tools opening as a regular browser tab, on-device <code>chrome://inspect/#devices</code>, and native loopback CDP on port <code>9222</code> for direct <code>chrome-devtools-mcp</code> integration.
-      </p>
-      <div class="hero-actions">
-        <a href="https://github.com/djsusmith/kiwi-next/releases/download/v160.0.8157.3/kiwi-next-arm64-v160.0.8157.3.apk" class="btn btn-primary" target="_blank">
-          Download Verified ARM64 APK (v160.0.8157.3)
-        </a>
-        <a href="https://github.com/djsusmith/kiwi-next" class="btn btn-secondary" target="_blank">
-          View Source &amp; Patcher on GitHub
-        </a>
-      </div>
-      <div class="checksum-pill">
-        Package: <code>com.kiwibrowser.next</code> &bull; Size: <code>513 MB</code> &bull; SHA-256: <code>eb51775ef7fe729c05a7a3fc3211aec9a64c8ee107e250f7fda4d8810278edb6</code>
-      </div>
-
-      <div class="stats-bar">
-        <div class="stat-card">
-          <div class="stat-num">160.0.8157.3</div>
-          <div class="stat-label">Chromium Dev Core</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-num">MV3</div>
-          <div class="stat-label">Phone Extensions</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-num">:9222 / :9223</div>
-          <div class="stat-label">Native CDP &amp; MCP</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-num">API 37</div>
-          <div class="stat-label">Android 17 ARM64</div>
-        </div>
-      </div>
-    </section>
-
-    <section id="features">
-      <h2 class="section-title">Device-Verified Core Features</h2>
-      <p class="section-sub">Every feature below was compiled from Chromium 160 source and physically verified on Samsung Galaxy S25 Ultra (SM-S938B, Android 17).</p>
-
-      <div class="features-grid">
-        <div class="feature-card">
-          <div class="feature-icon">&#129513;</div>
-          <h3>Desktop MV3 Extensions on Phones</h3>
-          <p>Built with <code>is_desktop_android = true</code> and patched for smartphone toolbars (<code>ToolbarPhone</code> &rarr; <code>ViewGroup</code>). Includes <strong>Extensions</strong>, <strong>Manage Extensions</strong> (<code>chrome://extensions</code>), and <strong>Chrome Web Store</strong> right inside the 3-dot menu.</p>
-        </div>
-
-        <div class="feature-card">
-          <div class="feature-icon">&#128736;</div>
-          <h3>Tab-Native Developer Tools</h3>
-          <p>Enables <code>kAndroidDevToolsFrontend</code> on phones and inserts DevTools directly into <code>ChromeTabbedActivity</code>&apos;s <code>TabModel</code> as a regular browser tab &mdash; keeping the inspected tab alive at <code>MODERATE</code> process importance.</p>
-        </div>
-
-        <div class="feature-card">
-          <div class="feature-icon">&#128269;</div>
-          <h3>On-Device chrome://inspect/#devices</h3>
-          <p>Compiles and registers <code>InspectUIConfig</code> on Android. Immediately lists <strong>Kiwi Next (Local Device)</strong> open tabs, extension background pages, and service workers with <code>inspect</code>, <code>pause</code>, <code>focus tab</code>, <code>reload</code>, and <code>close</code>.</p>
-        </div>
-
-        <div class="feature-card">
-          <div class="feature-icon">&#129302;</div>
-          <h3>Native Loopback CDP (127.0.0.1:9222)</h3>
-          <p>Binds Android&apos;s <code>DevToolsServer</code> to TCP <code>127.0.0.1:9222</code> with <code>--remote-allow-origins=*</code>, bypassing Android 17 SELinux abstract-socket blocks so <code>chrome-devtools-mcp</code> and Antigravity <code>/browser</code> connect directly.</p>
-        </div>
-
-        <div class="feature-card">
-          <div class="feature-icon">&#9889;</div>
-          <h3>kiwi_mcp_bridge v1.1.0 Extension</h3>
-          <p>Manifest V3 companion extension connecting over <code>ws://127.0.0.1:9223</code> with <code>chrome.debugger</code> <code>Runtime.evaluate</code>, raw <code>cdp_send</code>, tab management, and PNG viewport capture.</p>
-        </div>
-
-        <div class="feature-card">
-          <div class="feature-icon">&#127769;</div>
-          <h3>AMOLED Dark Mode &amp; Kiwi Identity</h3>
-          <p>Tunes Blink&apos;s dark-mode foreground brightness threshold from <code>150</code> to Kiwi&apos;s high-contrast AMOLED preset (<code>127</code>), packaged cleanly as <code>com.kiwibrowser.next</code> with the white Kiwi adaptive launcher icon.</p>
-        </div>
-      </div>
-    </section>
-
-    <section id="mcp">
-      <div class="panel-box">
-        <h2>Native CDP (:9222) &amp; MCP Bridge (:9223)</h2>
-        <p>
-          Kiwi Next gives AI coding assistants two verified control channels on Android without root: direct <code>chrome-devtools-mcp</code> access over loopback TCP port <code>9222</code>, and the structured Manifest V3 WebSocket bridge in <code>extensions/kiwi_mcp_bridge/</code> on port <code>9223</code>.
-        </p>
-
-        <div class="mcp-tools-list">
-          <div class="mcp-tool-pill">
-            <strong>list_tabs</strong>
-            <span>Query all open tabs, IDs, titles, URLs, and active window state via <code>chrome.tabs.query</code>.</span>
-          </div>
-          <div class="mcp-tool-pill">
-            <strong>navigate / new_tab / close_tab</strong>
-            <span>Open, navigate, and close browser tabs programmatically.</span>
-          </div>
-          <div class="mcp-tool-pill">
-            <strong>eval_js</strong>
-            <span>Execute client-side JavaScript via <code>chrome.debugger</code> (<code>Runtime.evaluate</code>), bypassing strict CSP.</span>
-          </div>
-          <div class="mcp-tool-pill">
-            <strong>cdp_send</strong>
-            <span>Forward raw Chrome DevTools Protocol methods (<code>DOM.getDocument</code>, <code>Page.*</code>, <code>Network.*</code>).</span>
-          </div>
-          <div class="mcp-tool-pill">
-            <strong>capture_screenshot</strong>
-            <span>Capture crisp PNG viewport images via <code>chrome.tabs.captureVisibleTab</code>.</span>
-          </div>
-        </div>
-
-        <pre class="code-snippet"># 1. Connect chrome-devtools-mcp / Antigravity directly to Kiwi Next:
-chrome-devtools-mcp --browserUrl=http://127.0.0.1:9222
-
-# 2. Verify live CDP endpoint from terminal:
-curl --noproxy '*' http://127.0.0.1:9222/json/version
-curl --noproxy '*' http://127.0.0.1:9222/json/list</pre>
-      </div>
-    </section>
-
-    <section id="patches">
-      <h2 class="section-title">Chromium 160 Engineering &amp; Patch Matrix</h2>
-      <p class="section-sub">All customizations are applied cleanly and idempotently via <code>scripts/apply_kiwi_160_patches.py</code> (11/11 unit tests passing).</p>
-
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Module / Fix</th>
-              <th>Chromium 160 Target File(s)</th>
-              <th>What It Solves</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><strong>Phone Extensions Toolbar</strong></td>
-              <td><code>toolbar_phone.xml</code>, <code>ToolbarManager.java</code></td>
-              <td>Adds <code>extensions_toolbar_container_stub</code> and fixes smartphone <code>ClassCastException</code> by casting <code>mToolbarLayout</code> to <code>ViewGroup</code> instead of <code>ToolbarTablet</code>.</td>
-            </tr>
-            <tr>
-              <td><strong>Overflow Menu &amp; Web Store</strong></td>
-              <td><code>AppMenuPropertiesDelegateImpl.java</code>, <code>TabbedAppMenuPropertiesDelegate.java</code>, <code>ChromeTabbedActivity.java</code></td>
-              <td>Exposes Extensions, Manage Extensions, Chrome Web Store, and DevTools in the phone 3-dot menu with null-safe fallback to <code>chrome://extensions</code>.</td>
-            </tr>
-            <tr>
-              <td><strong>WebUI Channel Crash Fix</strong></td>
-              <td><code>chrome/browser/ui/webui/current_channel_logo.cc</code></td>
-              <td>Removes <code>CHECK_IS_TEST()</code> abort so <code>chrome://extensions</code> and WebUIs load cleanly on <code>android_channel = &quot;dev&quot;</code> without Google branding.</td>
-            </tr>
-            <tr>
-              <td><strong>Tab-Native DevTools</strong></td>
-              <td><code>content_features.cc</code>, <code>DevToolsWindowAndroid.java</code>, <code>devtools_window.cc</code>, <code>MoreToolsItemBuilder.java</code>, <code>ChromeActivity.java</code></td>
-              <td>Enables <code>kAndroidDevToolsFrontend</code> on phones, inserts DevTools into <code>TabModel</code> as a regular tab, keeps inspected tabs alive at <code>MODERATE</code> importance, and routes native-page DevTools taps to <code>chrome://inspect/#devices</code>.</td>
-            </tr>
-            <tr>
-              <td><strong>chrome://inspect/#devices</strong></td>
-              <td><code>inspect/BUILD.gn</code>, <code>inspect_ui.cc</code>, <code>devtools_targets_ui.cc</code>, <code>inspect.js</code>, <code>chrome_paks.gni</code>, <code>chrome_web_ui_configs.cc</code></td>
-              <td>Builds and registers <code>InspectUIConfig</code> on Android and populates local browser tabs, extensions, and service workers directly under <code>#devices</code>.</td>
-            </tr>
-            <tr>
-              <td><strong>Native Loopback CDP :9222</strong></td>
-              <td><code>chrome/browser/android/devtools_server.cc</code>, <code>inspect_ui.cc</code></td>
-              <td>Binds <code>net::TCPServerSocket</code> on <code>127.0.0.1:9222</code> with <code>--remote-allow-origins=*</code> for direct MCP and <code>chrome://inspect/#remote-debugging</code> access.</td>
-            </tr>
-            <tr>
-              <td><strong>AMOLED &amp; Branding</strong></td>
-              <td><code>dark_mode_settings_builder.cc</code>, <code>chromium_strings.grd</code>, <code>channel_constants.xml</code>, <code>res_chromium_base/mipmap-*</code></td>
-              <td>Sets AMOLED foreground brightness threshold to <code>127</code>, brands app as <strong>Kiwi Next</strong> (<code>com.kiwibrowser.next</code>), and maps white Kiwi adaptive icons.</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <section id="install">
-      <div class="panel-box">
-        <h2>Shizuku Installation &amp; Background CDP Tip</h2>
-        <p>
-          Install the signed ARM64 APK directly on your device or via Shizuku (<code>rish</code>). On Android 15&ndash;17, whitelisting <code>com.kiwibrowser.next</code> from battery optimization keeps port <code>9222</code> responsive while using AI agents in another app.
-        </p>
-        <pre class="code-snippet"># Install via Shizuku (no root required)
-rish -c "cp /storage/emulated/0/Download/kiwi-next-arm64-v160.0.8157.3.apk /data/local/tmp/kiwi-next.apk"
-rish -c "chmod 666 /data/local/tmp/kiwi-next.apk"
-rish -c "pm install -r -d /data/local/tmp/kiwi-next.apk"
-rish -c "rm -f /data/local/tmp/kiwi-next.apk"
-
-# Prevent Android cached-app freezer from pausing CDP port 9222 in background
-rish -c "dumpsys deviceidle whitelist +com.kiwibrowser.next"
-rish -c "cmd appops set com.kiwibrowser.next RUN_ANY_IN_BACKGROUND allow"
-rish -c "am set-standby-bucket com.kiwibrowser.next active"</pre>
-      </div>
-    </section>
-  </main>
-
-  <footer>
-    <div class="container">
-      <div style="margin-bottom: 18px;">
-        <p style="font-size: 1.05rem; font-weight: 700; color: #ffffff; margin-bottom: 6px;">
-          Revived &amp; Maintained by <strong>Ahnaf Hasan Susmith</strong>
-        </p>
-        <p style="color: var(--text-muted); font-size: 0.9rem;">
-          Engineered in collaboration with <strong>Antigravity</strong> &bull; Contact: <a href="mailto:susdj.96@gmail.com">susdj.96@gmail.com</a>
-        </p>
-      </div>
-      <p style="font-size: 0.85rem; color: #64748b;">
-        Kiwi Next is an independent community revival based on the open-source Kiwi Browser &amp; Chromium codebases.
-      </p>
-      <p style="margin-top: 12px;">
-        <a href="https://github.com/djsusmith/kiwi-next">GitHub Repository</a> &bull;
-        <a href="https://github.com/djsusmith/kiwi-next/blob/kiwi/LICENSE">License</a> &bull;
-        <a href="https://github.com/djsusmith/kiwi-next/releases/tag/v160.0.8157.3">Release v160.0.8157.3</a>
-      </p>
     </div>
-  </footer>
+  </section>
 
+  <section class="section section-alt" id="legend">
+    <div class="wrap">
+      <h2>Compatibility legend</h2>
+      <p class="section-lede">One verdict per extension, earned at both test sizes. Until then, everything stays at Testing.</p>
+      <div class="legend-grid">
+        <div class="legend-card"><span class="badge badge-works">Works</span><p>Installs from the store and its core job works at 2560×1600 and 1366×768, by touch and by keyboard/mouse, with no blocking layout defects.</p></div>
+        <div class="legend-card"><span class="badge badge-partial">Partial</span><p>Installs and the core job works, but something is limited: a cramped popup, a desktop-only feature, an awkward narrow-window layout, or a feature that needs a workaround.</p></div>
+        <div class="legend-card"><span class="badge badge-broken">Broken</span><p>Does not install, crashes, cannot complete its core job in TabDesk, or depends on something Android cannot provide. The card notes will say why.</p></div>
+        <div class="legend-card"><span class="badge badge-testing">Testing</span><p>Listing and ID verified; TabDesk compatibility not yet confirmed. All 12 extensions start here. Testing is not a recommendation.</p></div>
+      </div>
+      <p class="tested-note">Tested at: <strong>Tablet 2560×1600</strong> (full-screen) · <strong>DeX window 1366×768</strong> (windowed). Phone widths are checked for this page&rsquo;s layout, but extension verdicts are tablet verdicts.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wrap footer-inner">
+    <div>
+      <p class="footer-brand">TabDesk Browser — Tablet Extension Market</p>
+      <p>Built on Chromium and Kiwi Next (BSD-3). TabDesk is not Chrome and is not affiliated with or endorsed by Google. Chrome and Chrome Web Store are trademarks of Google LLC. Each extension belongs to its publisher; install links go to the publisher&rsquo;s official store listing.</p>
+    </div>
+    <nav class="footer-links" aria-label="Footer">
+      <a href="#extensions">Extensions</a>
+      <a href="#how-to-install">How to install</a>
+      <a href="#mv3">MV3 notes</a>
+      <a href="extensions.json">extensions.json</a>
+      <a href="https://github.com/ola1de/tabdesk-browser">GitHub repository</a>
+    </nav>
+  </div>
+</footer>
+<script src="app.js"></script>
 </body>
 </html>
