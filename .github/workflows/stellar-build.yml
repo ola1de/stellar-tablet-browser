@@ -201,7 +201,7 @@ jobs:
           echo
           echo "-fmodules occurrences in build commands (expect 0):"
           ninja -C "${OUT_DIR}" -t commands chrome_public_apk 2>/dev/null | grep -c -- "-fmodules" || true
-          timeout 155m autoninja -C "${OUT_DIR}" -j 8 chrome_public_apk || echo "Part 1 stopped (timeout or error); ccache will be saved and part 2 continues."
+          timeout 150m autoninja -C "${OUT_DIR}" -j 8 chrome_public_apk || echo "Part 1 stopped (timeout or error); ccache will be saved and part 2 continues."
           ccache --show-stats || true
           df -h
 
@@ -219,7 +219,7 @@ jobs:
       - name: Build chrome_public_apk (part 2 of 2)
         run: |
           cd "${CHROMIUM_ROOT}/src"
-          timeout 125m autoninja -C "${OUT_DIR}" -j 8 chrome_public_apk || echo "Part 2 stopped (timeout or error)."
+          timeout 155m autoninja -C "${OUT_DIR}" -j 8 chrome_public_apk || echo "Part 2 stopped (timeout or error)."
           ccache --show-stats || true
           df -h
 
