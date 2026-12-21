@@ -30,7 +30,7 @@ Deferred items (documented, not silently dropped):
   builder in AppMenuPropertiesDelegateImpl, and a click handler in
   ChromeTabbedActivity — four pattern-dependent edits against Chromium
   160 sources we cannot compile-check locally. For v0.1 we instead set
-  the default homepage to the Market page (guarded patch below) and
+  the default homepage to the Market page (patch below) and
   keep the Kiwi Next Manage Extensions / Chrome Web Store menu items.
   The menu item is planned for v0.2 once a green v0.1 build proves the
   pipeline.
@@ -364,25 +364,32 @@ def patch_remove_mcp_bridge(src: Path) -> None:
 # --------------------------------------------------------------------------
 
 def patch_homepage_default(src: Path) -> None:
+    """Default homepage = Tablet Extension Market.
+
+    Chromium 160 Android: HOMEPAGE_USE_DEFAULT_URI defaults true, and
+    getDefaultHomepageGurlInternal() falls back to the NTP when no
+    partner homepage provider exists. Replace that final fallback with
+    the Market URL so the home button (and zero-tab state) opens the
+    Market by default; users can still change it in Settings.
+    """
     market_url = BRAND["market_url"]
-    candidates = (
-        "chrome/android/java/src/org/chromium/chrome/browser/homepage/HomepageManager.java",
-        "chrome/android/java/src/org/chromium/chrome/browser/homepage/HomepageState.java",
+    path = src / "chrome/android/java/src/org/chromium/chrome/browser/homepage/HomepageManager.java"
+    old = (
+        "    return getNtpUrl(isIncognito);\n"
+        "  }\n"
+        "\n"
+        "  /**\n"
+        "   * Determines whether the homepage is set to something other than the NTP or empty/null."
     )
-    for rel in candidates:
-        path = src / rel
-        content = _read(path)
-        if content is None:
-            continue
-        if market_url in content:
-            log(f"already:homepage_default_market:{path.name}")
-            return
-        updated, count = re.subn(r'"https://www\.google\.com[^"]*"', f'"{market_url}"', content, count=1)
-        if count == 1:
-            _write(path, updated)
-            log(f"applied:homepage_default_market:{path.name}")
-            return
-    log("deferred:homepage_default_market:no_google_homepage_literal_found")
+    new = (
+        "    // Stellar: default homepage is the Tablet Extension Market.\n"
+        f'    return new GURL("{market_url}");\n'
+        "  }\n"
+        "\n"
+        "  /**\n"
+        "   * Determines whether the homepage is set to something other than the NTP or empty/null."
+    )
+    replace_exact(path, old, new, "homepage_default_market", required=True)
 
 
 # --------------------------------------------------------------------------
@@ -400,6 +407,11 @@ def verify(src: Path) -> None:
         fail("verify:kiwi_mcp_bridge_absent")
     else:
         log("verified:kiwi_mcp_bridge_absent")
+    homepage = _read(src / "chrome/android/java/src/org/chromium/chrome/browser/homepage/HomepageManager.java") or ""
+    if BRAND["market_url"] in homepage:
+        log("verified:homepage_default_is_market")
+    else:
+        fail("verify:homepage_default_is_market")
 
 
 def main(argv: list[str] | None = None) -> int:
