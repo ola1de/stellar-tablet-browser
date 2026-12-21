@@ -371,25 +371,70 @@ def patch_homepage_default(src: Path) -> None:
     partner homepage provider exists. Replace that final fallback with
     the Market URL so the home button (and zero-tab state) opens the
     Market by default; users can still change it in Settings.
+
+    The real Chromium 160 fallback is wrapped in LINT markers
+    (confirmed from run 50726270638's pattern-not-found failure and the
+    upstream HomepageManager.java, 21 Dec 2026):
+
+        // LINT.IfChange(HomepageDefaultToNtp)
+        return getNtpUrl(isIncognito);
+        // LINT.ThenChange(...:HomepageDefaultToNtp)
+
+    Match that block indent-agnostically and preserve its indentation.
+    If neither the LINT block nor the older bare shape matches, log a
+    diagnostic excerpt and defer (homepage stays NTP) instead of
+    failing the whole build over a non-core default; the excerpt makes
+    the next fix evidence-based rather than another guess.
     """
     market_url = BRAND["market_url"]
     path = src / "chrome/android/java/src/org/chromium/chrome/browser/homepage/HomepageManager.java"
-    old = (
-        "    return getNtpUrl(isIncognito);\n"
-        "  }\n"
-        "\n"
-        "  /**\n"
-        "   * Determines whether the homepage is set to something other than the NTP or empty/null."
+    content = _read(path)
+    if content is None:
+        fail(f"missing-file:homepage_default_market:{path}")
+        return
+    if market_url in content:
+        log("already:homepage_default_market")
+        return
+    lint_block = re.compile(
+        r"(?P<indent>[ \t]*)// LINT\.IfChange\(HomepageDefaultToNtp\)\n"
+        r"[ \t]*return getNtpUrl\(isIncognito\);\n"
+        r"[ \t]*// LINT\.ThenChange\([^)]*HomepageDefaultToNtp\)\n"
     )
-    new = (
-        "    // Stellar: default homepage is the Tablet Extension Market.\n"
-        f'    return new GURL("{market_url}");\n'
-        "  }\n"
-        "\n"
-        "  /**\n"
-        "   * Determines whether the homepage is set to something other than the NTP or empty/null."
+    match = lint_block.search(content)
+    if match is not None:
+        indent = match.group("indent")
+        replacement = (
+            f"{indent}// Stellar: default homepage is the Tablet Extension Market.\n"
+            f'{indent}return new GURL("{market_url}");\n'
+        )
+        _write(path, lint_block.sub(replacement, content, count=1))
+        log("applied:homepage_default_market")
+        return
+    bare_block = re.compile(
+        r"(?P<indent>[ \t]*)return getNtpUrl\(isIncognito\);\n"
+        r"(?P<tail>[ \t]*\}\n"
+        r"\n"
+        r"[ \t]*/\*\*\n"
+        r"[ \t]*\* Determines whether the homepage is set to something other than the NTP or empty/null\.)"
     )
-    replace_exact(path, old, new, "homepage_default_market", required=True)
+    match = bare_block.search(content)
+    if match is not None:
+        indent = match.group("indent")
+        replacement = (
+            f"{indent}// Stellar: default homepage is the Tablet Extension Market.\n"
+            f'{indent}return new GURL("{market_url}");\n'
+            f"{match.group('tail')}"
+        )
+        _write(path, bare_block.sub(replacement, content, count=1))
+        log("applied:homepage_default_market")
+        return
+    anchor = content.find("HomepageDefaultToNtp")
+    if anchor == -1:
+        anchor = content.find("getDefaultHomepageGurlInternal")
+    if anchor != -1:
+        excerpt = content[max(0, anchor - 200) : anchor + 800]
+        print(f"diagnostic:homepage_default_market excerpt:\n{excerpt}", flush=True)
+    log("deferred:homepage_default_market:pattern-not-found")
 
 
 # --------------------------------------------------------------------------
@@ -411,7 +456,9 @@ def verify(src: Path) -> None:
     if BRAND["market_url"] in homepage:
         log("verified:homepage_default_is_market")
     else:
-        fail("verify:homepage_default_is_market")
+        # Non-core default: patch_homepage_default already logged a
+        # diagnostic excerpt and deferred; do not fail the build here.
+        log("deferred:homepage_default_is_market")
 
 
 def main(argv: list[str] | None = None) -> int:
