@@ -40,7 +40,14 @@ treat_warnings_as_errors = false
 use_clang_modules = false
 clang_use_chrome_plugins = false
 
-# GitHub-hosted build: sccache persists across runs via actions/cache.
-# (ccache marked 86% of Chromium 160 target compiles uncacheable in
-# run 50661157404; sccache handles Chromium compile lines better.)
-cc_wrapper = "sccache"
+# GitHub-hosted build: ccache persists across runs via actions/cache.
+# Diagnostic run 50783042148 proved ccache 4.9.1 caches Chromium 160's
+# real compile lines (100% cacheable, hit on repeat), while sccache
+# 0.10.0 rejects every call over -Xclang -falloc-token-mode (the
+# alloc-token sanitizer PartitionAlloc enables). ccache hashes the
+# -Xclang argument instead of refusing it, so alloc-token hardening
+# stays on. (Run 50661157404's ccache failure was the -fmodules era;
+# modules are off now.)
+enable_vr = false
+enable_arcore = false
+cc_wrapper = "ccache"
