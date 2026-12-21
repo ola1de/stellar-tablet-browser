@@ -18,8 +18,7 @@ v8_symbol_level = 0
 
 android_channel = "dev"
 chrome_public_manifest_package = "com.olawande.stellar"
-android_default_version_code = "815700006"
-android_default_version_name = "160.0.8157.3-stellar-x64"
+# Version code/name: see args.gn note (no such GN args at Chromium 160).
 
 ffmpeg_branding = "Chrome"
 proprietary_codecs = true
