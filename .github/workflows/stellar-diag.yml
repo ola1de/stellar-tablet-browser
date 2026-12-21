@@ -1,0 +1,142 @@
+name: Stellar cacheability diagnostic (Chromium 160)
+
+# Short diagnostic: sync + patch + gn gen, then print real C++ compile
+# commands and test sccache cacheability on one extracted command.
+# Purpose: identify the -Xclang flag that makes 100% of sccache calls
+# non-cacheable (run 50730242753 evidence) without burning a 5h build.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: stellar-diag
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    name: Diagnose compile flags
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout Stellar overlay (sparse)
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts
+            .build
+            CHROMIUM_VERSION
+          sparse-checkout-cone-mode: false
+
+      - name: Read target Chromium version
+        id: ver
+        run: |
+          TAG="$(tr -d ' \n' < CHROMIUM_VERSION)"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Chromium tag: ${TAG}"
+
+      - name: Free disk space aggressively
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL \
+            /usr/local/lib/node_modules 2>/dev/null || true
+          sudo apt-get clean || true
+          df -h /
+
+      - name: Install host dependencies and sccache
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            python3 git curl xz-utils bzip2 file pkg-config \
+            libglib2.0-dev libnss3-dev libatk1.0-dev libatk-bridge2.0-dev \
+            libcups2-dev libdrm2 libxkbcommon-dev libxcomposite-dev \
+            libxdamage-dev libxfixes-dev libxrandr-dev libgbm-dev \
+            libasound2-dev libpango1.0-dev libcairo2-dev \
+            default-jdk-headless > /dev/null
+          curl -sL "https://github.com/mozilla/sccache/releases/download/v0.10.0/sccache-v0.10.0-x86_64-unknown-linux-musl.tar.gz" -o /tmp/sccache.tgz
+          tar -xzf /tmp/sccache.tgz -C /tmp
+          sudo install -m755 /tmp/sccache-v0.10.0-x86_64-unknown-linux-musl/sccache /usr/local/bin/sccache
+          sccache --version
+
+      - name: Install depot_tools
+        run: |
+          git clone --depth 1 https://chromium.googlesource.com/chromium/tools/depot_tools.git "$HOME/depot_tools"
+          echo "$HOME/depot_tools" >> "$GITHUB_PATH"
+
+      - name: Sync Chromium at target tag (shallow)
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          mkdir -p "$HOME/chromium" && cd "$HOME/chromium"
+          cat > .gclient <<EOF
+          solutions = [
+            {
+              "name": "src",
+              "url": "https://chromium.googlesource.com/chromium/src.git@${TAG}",
+              "managed": False,
+              "custom_deps": {},
+              "custom_vars": {},
+            },
+          ]
+          target_os = ["android"]
+          EOF
+          for attempt in 1 2 3 4; do
+            if gclient sync -D --no-history --jobs 6; then break; fi
+            echo "gclient sync attempt ${attempt} failed; backing off"
+            sleep $((attempt * 60))
+            if [ "${attempt}" = "4" ]; then echo "sync failed after retries"; exit 1; fi
+          done
+          gclient runhooks || gclient runhooks
+
+      - name: Apply Kiwi patches, then Stellar patches (no MCP bridge)
+        working-directory: /home/runner/chromium
+        run: |
+          python3 "$GITHUB_WORKSPACE/scripts/apply_kiwi_160_patches.py" --chromium-src "$HOME/chromium/src"
+          python3 "$GITHUB_WORKSPACE/scripts/apply_stellar_patches.py" --chromium-src "$HOME/chromium/src" --overlay-root "$GITHUB_WORKSPACE"
+          test ! -d "$HOME/chromium/src/extensions/kiwi_mcp_bridge"
+
+      - name: GN gen (arm64 args)
+        working-directory: /home/runner/chromium/src
+        run: |
+          mkdir -p out/StellarArm64
+          cp "$GITHUB_WORKSPACE/.build/stellar/args.gn" out/StellarArm64/args.gn
+          gn gen out/StellarArm64
+          gn args out/StellarArm64 --list | grep -E "use_clang_modules|clang_use_chrome_plugins|clang_use_raw_ptr|unsafe_buffers|enable_precompiled|use_thin_lto|chrome_pgo|enable_vr|enable_arcore|enable_webxr" || true
+
+      - name: Print compile commands and -Xclang census
+        working-directory: /home/runner/chromium/src
+        env:
+          SCCACHE_DIR: /home/runner/.cache/sccache
+          SCCACHE_CACHE_SIZE: 1G
+        run: |
+          echo "=== -fmodules occurrences (expect 0) ==="
+          ninja -C out/StellarArm64 -t commands chrome_public_apk 2>/dev/null | grep -c -- "-fmodules" || true
+          echo "=== distinct -Xclang tokens across all commands ==="
+          ninja -C out/StellarArm64 -t commands chrome_public_apk 2>/dev/null | grep -oE '\-Xclang [^ ]+' | sort | uniq -c | sort -rn | head -30 || true
+          echo "=== distinct -mllvm tokens ==="
+          ninja -C out/StellarArm64 -t commands chrome_public_apk 2>/dev/null | grep -oE '\-mllvm [^ ]+' | sort | uniq -c | sort -rn | head -10 || true
+          echo "=== first C++ compile command (full) ==="
+          ninja -C out/StellarArm64 -t commands chrome_public_apk 2>/dev/null | grep -m1 -E 'clang\+\+.* -c ' | cut -c1-4000 || true
+          echo "=== second C++ compile command (full) ==="
+          ninja -C out/StellarArm64 -t commands chrome_public_apk 2>/dev/null | grep -E 'clang\+\+.* -c ' | sed -n '2p' | cut -c1-4000 || true
+
+      - name: Test sccache on one real compile command
+        working-directory: /home/runner/chromium/src/out/StellarArm64
+        env:
+          SCCACHE_DIR: /home/runner/.cache/sccache
+          SCCACHE_CACHE_SIZE: 1G
+        run: |
+          CMD="$(ninja -t commands chrome_public_apk 2>/dev/null | grep -m1 -E 'clang\+\+.* -c ')"
+          echo "Testing command (first 500 chars):"
+          echo "${CMD}" | cut -c1-500
+          sccache --start-server || true
+          bash -c "${CMD}" && echo "compile1 ok" || echo "compile1 FAILED"
+          echo "=== sccache stats after compile1 ==="
+          sccache --show-stats || true
+          bash -c "${CMD}" && echo "compile2 ok" || echo "compile2 FAILED"
+          echo "=== sccache stats after compile2 (expect a hit if cacheable) ==="
+          sccache --show-stats || true
+          sccache --stop-server || true
