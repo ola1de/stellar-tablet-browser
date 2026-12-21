@@ -16,8 +16,10 @@ v8_symbol_level = 0
 
 android_channel = "dev"
 chrome_public_manifest_package = "com.olawande.stellar"
-android_default_version_code = "815700003"
-android_default_version_name = "160.0.8157.3-stellar"
+# Version code/name: android_default_version_code/_name do not exist as
+# GN args at Chromium 160 (diagnostic run 50786935339: "didn't find in
+# any build file"); the APK version is computed from chrome/VERSION.
+# Badging in the build log is the evidence.
 
 ffmpeg_branding = "Chrome"
 proprietary_codecs = true
