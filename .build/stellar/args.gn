@@ -48,6 +48,6 @@ clang_use_chrome_plugins = false
 # -Xclang argument instead of refusing it, so alloc-token hardening
 # stays on. (Run 50661157404's ccache failure was the -fmodules era;
 # modules are off now.)
-enable_vr = false
-enable_arcore = false
+# (enable_vr=false is NOT usable: //device/vr/public/cpp asserts
+# enable_vr under desktop_android — diagnostic run 50785218397.)
 cc_wrapper = "ccache"
