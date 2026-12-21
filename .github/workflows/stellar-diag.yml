@@ -105,7 +105,11 @@ jobs:
           mkdir -p out/StellarArm64
           cp "$GITHUB_WORKSPACE/.build/stellar/args.gn" out/StellarArm64/args.gn
           gn gen out/StellarArm64
-          gn args out/StellarArm64 --list | grep -E "use_clang_modules|clang_use_chrome_plugins|clang_use_raw_ptr|unsafe_buffers|enable_precompiled|use_thin_lto|chrome_pgo|enable_vr|enable_arcore|enable_webxr" || true
+          gn args out/StellarArm64 --list | grep -E "use_clang_modules|clang_use_chrome_plugins|clang_use_raw_ptr|unsafe_buffers|enable_precompiled|use_thin_lto|chrome_pgo|enable_vr|enable_arcore|enable_webxr|version_code|version_name" || true
+          echo "=== version arg values ==="
+          gn args out/StellarArm64 --list=android_version_code 2>/dev/null || true
+          gn args out/StellarArm64 --list=android_default_version_code 2>/dev/null || true
+          gn args out/StellarArm64 --list=android_default_version_name 2>/dev/null || true
 
       - name: Print compile commands and -Xclang census
         working-directory: /home/runner/chromium/src
@@ -140,7 +144,7 @@ jobs:
           cmd = open('/tmp/raw_cmd.txt').read().strip()
           toks = shlex.split(cmd)
           # toks[0] is the wrapper (sccache); drop it, keep compiler onwards
-          assert toks[0].endswith('sccache'), toks[0]
+          assert toks[0].endswith(('sccache', 'ccache')), toks[0]
           toks = toks[1:]
           out = []
           i = 0
