@@ -54,8 +54,10 @@ jobs:
       OUT_DIR: ${{ matrix.out_dir }}
       ARGS_FILE: ${{ matrix.args_file }}
       APK_NAME: ${{ matrix.apk_name }}
-      SCCACHE_DIR: /home/runner/.cache/sccache
-      SCCACHE_CACHE_SIZE: 4G
+      CCACHE_DIR: /home/runner/.cache/ccache
+      CCACHE_MAXSIZE: 4G
+      CCACHE_SLOPPINESS: pch_defines,time_macros,include_file_mtime,include_file_ctime
+      CCACHE_BASEDIR: /home/runner/chromium/src
       DEPOT_TOOLS_UPDATE: '1'
 
     steps:
@@ -110,26 +112,25 @@ jobs:
           fi
           free -h
 
-      - name: Install host dependencies and sccache
+      - name: Install host dependencies and ccache
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq git curl rsync python3 build-essential pkg-config \
+          sudo apt-get install -y -qq git curl rsync python3 build-essential pkg-config ccache \
             libglib2.0-dev libnss3 libxcb1 libx11-6 libxext6 libxi6 libxrender1 libxtst6
-          curl -fsSL -o /tmp/sccache.tar.gz https://github.com/mozilla/sccache/releases/download/v0.10.0/sccache-v0.10.0-x86_64-unknown-linux-musl.tar.gz
-          tar -xzf /tmp/sccache.tar.gz -C /tmp
-          sudo install -m755 /tmp/sccache-v0.10.0-x86_64-unknown-linux-musl/sccache /usr/local/bin/sccache
-          sccache --version
-          # Server auto-starts on first compile; starting it here would
-          # precede the cache restore below.
+          ccache --version | head -1
+          # ccache (not sccache): diagnostic run 50783042148 proved ccache
+          # 4.9.1 caches Chromium 160 compile lines 100% (hit on repeat),
+          # while sccache 0.10.0 rejects every call over
+          # -Xclang -falloc-token-mode (alloc-token sanitizer).
 
-      - name: Restore sccache
+      - name: Restore ccache
         uses: actions/cache/restore@v4
         with:
-          path: /home/runner/.cache/sccache
-          key: stellar-sccache-${{ matrix.cpu }}-${{ steps.version.outputs.tag }}-${{ env.PATCH_HASH }}-${{ github.run_id }}-restore
+          path: /home/runner/.cache/ccache
+          key: stellar-ccache-${{ matrix.cpu }}-${{ steps.version.outputs.tag }}-${{ env.PATCH_HASH }}-${{ github.run_id }}-restore
           restore-keys: |
-            stellar-sccache-${{ matrix.cpu }}-${{ steps.version.outputs.tag }}-${{ env.PATCH_HASH }}-
-            stellar-sccache-${{ matrix.cpu }}-${{ steps.version.outputs.tag }}-
+            stellar-ccache-${{ matrix.cpu }}-${{ steps.version.outputs.tag }}-${{ env.PATCH_HASH }}-
+            stellar-ccache-${{ matrix.cpu }}-${{ steps.version.outputs.tag }}-
 
       - name: Install depot_tools
         run: |
@@ -177,6 +178,10 @@ jobs:
       - name: GN gen (extensions arg is mandatory)
         run: |
           cd "${CHROMIUM_ROOT}/src"
+          # Pin ccache's compiler identity to the synced clang revision so
+          # cache entries survive across runners (default mtime check would
+          # miss everything on a fresh runner).
+          echo "CCACHE_COMPILERCHECK=string:$(third_party/llvm-build/Release+Asserts/bin/clang --version | head -1)" >> "$GITHUB_ENV"
           if ! gn gen "${OUT_DIR}" 2>&1 | tee /tmp/gn_gen.log; then
             if grep -q "enable_desktop_android_extensions" /tmp/gn_gen.log; then
               echo "::error::gn gen rejected enable_desktop_android_extensions. Extensions are the core of Stellar; refusing to build without them. Fix the arg/patch, do not strip it."
@@ -190,44 +195,44 @@ jobs:
       - name: Build chrome_public_apk (part 1 of 2, cache-safe)
         run: |
           cd "${CHROMIUM_ROOT}/src"
-          sccache --zero-stats || true
+          ccache --zero-stats || true
           echo "=== sample target compile command (cacheability diagnosis) ==="
           ninja -C "${OUT_DIR}" -t commands chrome_public_apk 2>/dev/null | grep -m1 -E "clang\+\+" | head -c 3000 || true
           echo
           echo "-fmodules occurrences in build commands (expect 0):"
           ninja -C "${OUT_DIR}" -t commands chrome_public_apk 2>/dev/null | grep -c -- "-fmodules" || true
-          timeout 155m autoninja -C "${OUT_DIR}" -j 8 chrome_public_apk || echo "Part 1 stopped (timeout or error); sccache will be saved and part 2 continues."
-          sccache --show-stats || true
+          timeout 155m autoninja -C "${OUT_DIR}" -j 8 chrome_public_apk || echo "Part 1 stopped (timeout or error); ccache will be saved and part 2 continues."
+          ccache --show-stats || true
           df -h
 
-      - name: Stop sccache server before save (part 1)
+      - name: Print ccache stats before save (part 1)
         if: always()
-        run: sccache --stop-server || true
+        run: ccache --show-stats || true
 
-      - name: Save sccache after part 1
+      - name: Save ccache after part 1
         if: always()
         uses: actions/cache/save@v4
         with:
-          path: /home/runner/.cache/sccache
-          key: stellar-sccache-${{ matrix.cpu }}-${{ steps.version.outputs.tag }}-${{ env.PATCH_HASH }}-${{ github.run_id }}-b1
+          path: /home/runner/.cache/ccache
+          key: stellar-ccache-${{ matrix.cpu }}-${{ steps.version.outputs.tag }}-${{ env.PATCH_HASH }}-${{ github.run_id }}-b1
 
       - name: Build chrome_public_apk (part 2 of 2)
         run: |
           cd "${CHROMIUM_ROOT}/src"
           timeout 125m autoninja -C "${OUT_DIR}" -j 8 chrome_public_apk || echo "Part 2 stopped (timeout or error)."
-          sccache --show-stats || true
+          ccache --show-stats || true
           df -h
 
-      - name: Stop sccache server before save (part 2)
+      - name: Print ccache stats before save (part 2)
         if: always()
-        run: sccache --stop-server || true
+        run: ccache --show-stats || true
 
-      - name: Save sccache after part 2
+      - name: Save ccache after part 2
         if: always()
         uses: actions/cache/save@v4
         with:
-          path: /home/runner/.cache/sccache
-          key: stellar-sccache-${{ matrix.cpu }}-${{ steps.version.outputs.tag }}-${{ env.PATCH_HASH }}-${{ github.run_id }}-b2
+          path: /home/runner/.cache/ccache
+          key: stellar-ccache-${{ matrix.cpu }}-${{ steps.version.outputs.tag }}-${{ env.PATCH_HASH }}-${{ github.run_id }}-b2
 
       - name: Verify APK exists
         id: apkcheck
@@ -238,10 +243,10 @@ jobs:
             echo "APK built: $APK"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
-            echo "::error::APK not produced in this run. sccache has been saved; re-dispatch this workflow to continue from the warm cache."
+            echo "::error::APK not produced in this run. ccache has been saved; re-dispatch this workflow to continue from the warm cache."
           fi
 
-      - name: Fail if APK missing (rerun continues from sccache)
+      - name: Fail if APK missing (rerun continues from ccache)
         if: steps.apkcheck.outputs.exists != 'true'
         run: exit 1
 
