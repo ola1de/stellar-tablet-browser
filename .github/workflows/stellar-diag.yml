@@ -124,20 +124,62 @@ jobs:
           echo "=== second C++ compile command (full) ==="
           ninja -C out/StellarArm64 -t commands chrome_public_apk 2>/dev/null | grep -E 'clang\+\+.* -c ' | sed -n '2p' | cut -c1-4000 || true
 
-      - name: Test sccache on one real compile command
+      - name: Test wrappers on one real compile command (trivial source)
         working-directory: /home/runner/chromium/src/out/StellarArm64
         env:
           SCCACHE_DIR: /home/runner/.cache/sccache
           SCCACHE_CACHE_SIZE: 1G
+          CCACHE_DIR: /home/runner/.cache/ccache
         run: |
-          CMD="$(ninja -t commands chrome_public_apk 2>/dev/null | grep -m1 -E 'clang\+\+.* -c ')"
-          echo "Testing command (first 500 chars):"
-          echo "${CMD}" | cut -c1-500
+          sudo apt-get install -y -qq ccache > /dev/null
+          ccache --version | head -1
+          printf 'int stellar_diag_fn(int x) { return x + 1; }\n' > /tmp/diag_test.cc
+          ninja -t commands chrome_public_apk 2>/dev/null | grep -m1 -E 'clang\+\+.* -c ' > /tmp/raw_cmd.txt
+          python3 - <<'PY'
+          import shlex
+          cmd = open('/tmp/raw_cmd.txt').read().strip()
+          toks = shlex.split(cmd)
+          # toks[0] is the wrapper (sccache); drop it, keep compiler onwards
+          assert toks[0].endswith('sccache'), toks[0]
+          toks = toks[1:]
+          out = []
+          i = 0
+          while i < len(toks):
+              t = toks[i]
+              if t == '-c':
+                  out += ['-c', '/tmp/diag_test.cc']; i += 2; continue
+              if t == '-o':
+                  out += ['-o', '/tmp/diag_test.o']; i += 2; continue
+              if t == '-MF':
+                  out += ['-MF', '/tmp/diag_test.o.d']; i += 2; continue
+              out.append(t); i += 1
+          open('/tmp/base_cmd.txt', 'w').write(shlex.join(out))
+          stripped = []
+          i = 0
+          while i < len(out):
+              t = out[i]
+              if t == '-fsanitize=alloc-token':
+                  i += 1; continue
+              if t == '-Xclang' and i + 1 < len(out) and out[i+1].startswith('-falloc-token-mode'):
+                  i += 2; continue
+              stripped.append(t); i += 1
+          open('/tmp/stripped_cmd.txt', 'w').write(shlex.join(stripped))
+          print('base tokens:', len(out), 'stripped tokens:', len(stripped))
+          PY
+          echo "=== A: sccache + original flags ==="
           sccache --start-server || true
-          bash -c "${CMD}" && echo "compile1 ok" || echo "compile1 FAILED"
-          echo "=== sccache stats after compile1 ==="
+          bash -c "sccache $(cat /tmp/base_cmd.txt)" && echo A1 ok || echo A1 FAILED
+          bash -c "sccache $(cat /tmp/base_cmd.txt)" && echo A2 ok || echo A2 FAILED
           sccache --show-stats || true
-          bash -c "${CMD}" && echo "compile2 ok" || echo "compile2 FAILED"
-          echo "=== sccache stats after compile2 (expect a hit if cacheable) ==="
+          sccache --stop-server || true
+          echo "=== B: ccache + original flags ==="
+          ccache --zero-stats || true
+          bash -c "ccache $(cat /tmp/base_cmd.txt)" && echo B1 ok || echo B1 FAILED
+          bash -c "ccache $(cat /tmp/base_cmd.txt)" && echo B2 ok || echo B2 FAILED
+          ccache --show-stats || true
+          echo "=== C: sccache + alloc-token stripped ==="
+          sccache --start-server || true
+          bash -c "sccache $(cat /tmp/stripped_cmd.txt)" && echo C1 ok || echo C1 FAILED
+          bash -c "sccache $(cat /tmp/stripped_cmd.txt)" && echo C2 ok || echo C2 FAILED
           sccache --show-stats || true
           sccache --stop-server || true
