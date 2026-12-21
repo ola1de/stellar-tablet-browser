@@ -32,6 +32,14 @@ enable_plugins = false
 disable_android_lint = true
 treat_warnings_as_errors = false
 
+# Cacheability (run 50692425786 evidence): Chromium 160's clang modules
+# (-fmodules) and find-bad-constructs plugin (-Xclang -add-plugin) made
+# 100% of sccache calls non-cacheable (16635 -fmodules + 4265 Xclang
+# UnknownFlag on arm64). Official builds also build without clang
+# modules; disabling both makes compiles sccache-cacheable across runs.
+use_clang_modules = false
+clang_use_chrome_plugins = false
+
 # GitHub-hosted build: sccache persists across runs via actions/cache.
 # (ccache marked 86% of Chromium 160 target compiles uncacheable in
 # run 50661157404; sccache handles Chromium compile lines better.)
