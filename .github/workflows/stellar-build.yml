@@ -185,7 +185,7 @@ jobs:
             fi
             exit 1
           fi
-          gn args "${OUT_DIR}" --list --short | grep -E "desktop_android|manifest_package|android_channel|target_cpu" || true
+          gn args "${OUT_DIR}" --list --short | grep -E "desktop_android|manifest_package|android_channel|target_cpu|clang_modules|chrome_plugins" || true
 
       - name: Build chrome_public_apk (part 1 of 2, cache-safe)
         run: |
@@ -194,7 +194,9 @@ jobs:
           echo "=== sample target compile command (cacheability diagnosis) ==="
           ninja -C "${OUT_DIR}" -t commands chrome_public_apk 2>/dev/null | grep -m1 -E "clang\+\+" | head -c 3000 || true
           echo
-          timeout 150m autoninja -C "${OUT_DIR}" chrome_public_apk || echo "Part 1 stopped (timeout or error); sccache will be saved and part 2 continues."
+          echo "-fmodules occurrences in build commands (expect 0):"
+          ninja -C "${OUT_DIR}" -t commands chrome_public_apk 2>/dev/null | grep -c -- "-fmodules" || true
+          timeout 155m autoninja -C "${OUT_DIR}" -j 8 chrome_public_apk || echo "Part 1 stopped (timeout or error); sccache will be saved and part 2 continues."
           sccache --show-stats || true
           df -h
 
@@ -212,7 +214,7 @@ jobs:
       - name: Build chrome_public_apk (part 2 of 2)
         run: |
           cd "${CHROMIUM_ROOT}/src"
-          timeout 110m autoninja -C "${OUT_DIR}" chrome_public_apk || echo "Part 2 stopped (timeout or error)."
+          timeout 125m autoninja -C "${OUT_DIR}" -j 8 chrome_public_apk || echo "Part 2 stopped (timeout or error)."
           sccache --show-stats || true
           df -h
 
