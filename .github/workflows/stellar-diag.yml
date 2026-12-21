@@ -33,7 +33,8 @@ jobs:
       - name: Read target Chromium version
         id: ver
         run: |
-          TAG="$(tr -d ' \n' < CHROMIUM_VERSION)"
+          source CHROMIUM_VERSION
+          TAG="${CHROMIUM_MAJOR}.${CHROMIUM_MINOR}.${CHROMIUM_BUILD}.${CHROMIUM_PATCH}"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "Chromium tag: ${TAG}"
 
