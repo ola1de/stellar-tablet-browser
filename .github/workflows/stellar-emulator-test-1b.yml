@@ -165,7 +165,7 @@ jobs:
               return bool(pid2)
 
           def fre_loop(rounds):
-              buttons = ["Use without an account", "Don't allow", "No thanks", "Skip", "Accept and continue", "Accept", "Agree", "Continue", "Got it", "Not now", "Dismiss", "Block", "OK"]
+              buttons = ["Stay signed out", "Use without an account", "Don't allow", "No thanks", "Skip", "Accept and continue", "Accept", "Agree", "Continue", "Got it", "Not now", "Dismiss", "Block", "OK"]
               for i in range(rounds):
                   nodes = dump_nodes()
                   texts = sorted({(n.get("text") or "").strip() for n in nodes if (n.get("text") or "").strip()})
@@ -332,7 +332,7 @@ jobs:
           fi
 
           echo "=== FRE / FIRST RUN ==="
-          python3 harness.py fre-loop 8
+          python3 harness.py fre-loop 10
           sleep 10
           ensure_alive "after FRE"
           shot 02-after-fre.png
